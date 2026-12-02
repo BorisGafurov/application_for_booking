@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DayTimelineView: View {
     let session: MasterSession
@@ -31,7 +32,7 @@ struct DayTimelineView: View {
         GeometryReader { frame in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Удерживайте карточку и сдвигайте её с шагом 15 минут.")
+                    Text("Удерживайте значок на карточке, чтобы перенести запись с шагом 15 минут.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if moving { ProgressView("Переносим запись…") }
@@ -167,11 +168,7 @@ private struct TimelineCard: View {
     let onUpdate: () -> Void
     let onMove: (Appointment, Int) -> Void
 
-    @GestureState private var drag: Double?
-
-    private var target: Int? {
-        drag.flatMap { layout.destination(for: slot, changesBy: $0 / pointsPerMinute) }
-    }
+    @State private var target: Int?
 
     private var color: Color {
         switch slot.appointment.status {
@@ -183,44 +180,111 @@ private struct TimelineCard: View {
     }
 
     var body: some View {
-        NavigationLink {
-            AppointmentDetailView(session: session, appointment: slot.appointment, onUpdate: onUpdate)
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(DayTimeline.label(target ?? slot.start)).font(.caption2.monospacedDigit().weight(.semibold))
-                Text(slot.appointment.clientName).font(.caption.weight(.semibold)).lineLimit(1)
-                Text(slot.appointment.serviceNames).font(.caption2).lineLimit(1)
+        HStack(spacing: 0) {
+            NavigationLink {
+                AppointmentDetailView(session: session, appointment: slot.appointment, onUpdate: onUpdate)
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(DayTimeline.label(target ?? slot.start)).font(.caption2.monospacedDigit().weight(.semibold))
+                    Text(slot.appointment.clientName).font(.caption.weight(.semibold)).lineLimit(1)
+                    Text(slot.appointment.serviceNames).font(.caption2).lineLimit(1)
+                }
+                .padding(4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(.primary)
-            .padding(4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
-            .background(.background)
-            .backgroundStyle(color.opacity(0.15))
-            .overlay(alignment: .leading) {
-                Rectangle().fill(color).frame(width: 2)
-            }
-            .clipShape(.rect(cornerRadius: 6))
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(slot.appointment.time), \(slot.appointment.clientName), \(slot.appointment.statusName)")
+
+            TimelineMoveHandle(id: slot.id.queryValue, enabled: !moving, onChange: updateTarget, onEnd: finishDrag)
+                .frame(width: 40)
+                .frame(maxHeight: .infinity)
+                .overlay {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.caption)
+                        .foregroundStyle(color)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(slot.appointment.time), \(slot.appointment.clientName), \(slot.appointment.statusName)")
+        .foregroundStyle(.primary)
+        .background(.background)
+        .backgroundStyle(color.opacity(0.15))
+        .overlay(alignment: .leading) {
+            Rectangle().fill(color).frame(width: 2).allowsHitTesting(false)
+        }
+        .clipShape(.rect(cornerRadius: 6))
         .offset(y: CGFloat((target ?? slot.start) - slot.start) * pointsPerMinute)
-        .zIndex(drag == nil ? 0 : 1)
-        .simultaneousGesture(dragGesture)
+        .zIndex(target == nil ? 0 : 1)
         .disabled(moving)
     }
 
-    private var dragGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.22, maximumDistance: 10)
-            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
-            .updating($drag) { phase, state, _ in
-                if case let .second(true, value?) = phase { state = value.translation.height }
+    private func updateTarget(_ offset: CGFloat) {
+        let next = layout.destination(for: slot, changesBy: offset / pointsPerMinute)
+        if target != next { target = next }
+    }
+
+    private func finishDrag(_ offset: CGFloat?) {
+        target = nil
+        guard let offset, abs(offset) >= 4,
+              let destination = layout.destination(for: slot, changesBy: offset / pointsPerMinute),
+              destination != slot.start else { return }
+        onMove(slot.appointment, destination)
+    }
+}
+
+private struct TimelineMoveHandle: UIViewRepresentable {
+    let id: String
+    let enabled: Bool
+    let onChange: (CGFloat) -> Void
+    let onEnd: (CGFloat?) -> Void
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var startY: CGFloat?
+        var handle: TimelineMoveHandle
+
+        init(_ handle: TimelineMoveHandle) {
+            self.handle = handle
+        }
+
+        @objc func drag(_ recognizer: UILongPressGestureRecognizer) {
+            let y = recognizer.location(in: recognizer.view?.window).y
+            switch recognizer.state {
+            case .began:
+                startY = y
+            case .changed:
+                if let startY { handle.onChange(y - startY) }
+            case .ended:
+                let offset = startY.map { y - $0 }
+                startY = nil
+                handle.onEnd(offset)
+            case .cancelled, .failed:
+                startY = nil
+                handle.onEnd(nil)
+            default:
+                break
             }
-            .onEnded { phase in
-                guard case let .second(true, value?) = phase,
-                      let target = layout.destination(for: slot, changesBy: value.translation.height / pointsPerMinute),
-                      target != slot.start else { return }
-                onMove(slot.appointment, target)
-            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "Переместить запись"
+        view.accessibilityHint = "Удерживайте и перемещайте. Время также можно изменить в карточке."
+        let recognizer = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.drag))
+        recognizer.minimumPressDuration = 0.22
+        recognizer.allowableMovement = 10
+        view.addGestureRecognizer(recognizer)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        view.accessibilityIdentifier = "timeline-move-\(id)"
+        view.isUserInteractionEnabled = enabled
+        context.coordinator.handle = self
     }
 }
