@@ -9,6 +9,7 @@ struct DayTimelineView: View {
     @State private var newSlot: NewSlot?
     @State private var moving = false
     @State private var error: String?
+    @State private var latestRequest: UUID?
 
     private let pointsPerMinute = 1.8
     private let gutter = 58.0
@@ -122,7 +123,7 @@ struct DayTimelineView: View {
 
     private func move(_ appointment: Appointment, to minute: Int) {
         guard !moving else { return }
-        let changes = AppointmentWrite(id: appointment.id, time: DayTimeline.label(minute))
+        let changes = AppointmentWrite.reschedule(appointment.id, time: DayTimeline.label(minute))
         moving = true
         error = nil
         Task {
@@ -141,14 +142,17 @@ struct DayTimelineView: View {
     }
 
     private func reload() async {
+        let request = UUID()
+        latestRequest = request
         error = nil
         do {
             let fresh = try await session.loadDay(workday.date)
             try Task.checkCancellation()
+            guard latestRequest == request else { return }
             workday = fresh
             onUpdate(fresh)
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, latestRequest == request else { return }
             self.error = error.localizedDescription
         }
     }

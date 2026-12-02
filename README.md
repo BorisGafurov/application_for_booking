@@ -28,6 +28,18 @@ xcodebuild -project ApplicationForBooking.xcodeproj -scheme ApplicationForBookin
 
 Сборка этой командой не подписана и служит для проверки компиляции и состава приложения. Сборки проверяются в Xcode 27.2. Вход, чтение данных и изменения в CRM проверяются на тестовых ответах API. Для измерения плавности и памяти понадобится подписанная сборка на iPhone.
 
+## Проверка переноса записей
+
+Из корня проекта на Mac можно проверить ограничения временной сетки и JSON, который приложение отправляет при переносе или сбросе скидки. Проверка выполняется локально без подключения к CRM.
+
+```sh
+probe_dir="$(mktemp -d)"
+xcrun swiftc -swift-version 6 \
+  App/Workday.swift App/DayTimeline.swift App/AppointmentChanges.swift \
+  Tests/BookingContract.swift -o "$probe_dir/booking-contract" &&
+  "$probe_dir/booking-contract"
+```
+
 ## Документация
 
 - [Этапы переноса](docs/migration.md)

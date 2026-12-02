@@ -72,6 +72,10 @@ struct AppointmentWrite: Encodable {
     var platform: String?
     var price: AppointmentPrice?
 
+    static func reschedule(_ id: Appointment.ID, time: String) -> Self {
+        Self(id: id, time: time)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, date, time, clientName, phone, serviceNames, durationMin, notes, platform
         case totalPrice, originalPrice, discountAmount, discountType, discountValue
