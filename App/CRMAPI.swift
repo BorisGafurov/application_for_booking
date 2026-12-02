@@ -35,6 +35,23 @@ struct CRMAPI: Sendable {
         let error: String?
     }
 
+    private struct Success: Decodable {
+        let success: Bool
+    }
+
+    private struct AppointmentResult: Decodable {
+        let appointment: Appointment
+    }
+
+    private struct StatusWrite: Encodable {
+        let id: Appointment.ID
+        let status: AppointmentStatus
+    }
+
+    private struct IDWrite: Encodable {
+        let id: Appointment.ID
+    }
+
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(
             _ session: URLSession,
@@ -84,6 +101,58 @@ struct CRMAPI: Sendable {
         return try await Workday(date: date, schedule: schedule, appointments: appointments)
     }
 
+    func monthSchedule(_ month: String, token: String) async throws -> MonthSchedule {
+        try await send(request(
+            path: "api/crm/schedule", query: [.init(name: "month", value: month)], token: token
+        ))
+    }
+
+    func appointmentCounts(token: String) async throws -> [String: Int] {
+        let entries: [AppointmentCountEntry] = try await send(request(path: "api/crm/appointments", token: token))
+        return entries.reduce(into: [:]) { counts, entry in
+            if entry.status != AppointmentStatus.cancelled.rawValue {
+                counts[entry.date, default: 0] += 1
+            }
+        }
+    }
+
+    func saveAppointment(_ changes: AppointmentWrite, token: String) async throws -> Appointment {
+        let result: AppointmentResult = try await write(
+            path: "api/crm/appointments", method: changes.id == nil ? "POST" : "PATCH", body: changes, token: token
+        )
+        return result.appointment
+    }
+
+    func saveSchedule(_ changes: ScheduleWrite, token: String) async throws {
+        let result: Success = try await write(path: "api/crm/schedule", method: "POST", body: changes, token: token)
+        guard result.success else { throw CRMError.invalidResponse }
+    }
+
+    func deleteAppointment(_ id: Appointment.ID, token: String) async throws {
+        var request = request(path: "api/crm/appointments", query: [.init(name: "id", value: id.queryValue)], token: token)
+        request.httpMethod = "DELETE"
+        let result: Success = try await send(request)
+        guard result.success else { throw CRMError.invalidResponse }
+    }
+
+    func updateStatus(_ id: Appointment.ID, to status: AppointmentStatus, token: String) async throws -> VisitStatusResult {
+        let result: VisitStatusResult = try await write(
+            path: "api/crm/visit", method: "POST", query: [.init(name: "action", value: "status")],
+            body: StatusWrite(id: id, status: status), token: token
+        )
+        guard result.success else { throw CRMError.invalidResponse }
+        return result
+    }
+
+    func confirmPayment(_ id: Appointment.ID, token: String) async throws -> VisitPaymentResult {
+        let result: VisitPaymentResult = try await write(
+            path: "api/crm/visit", method: "POST", query: [.init(name: "action", value: "payment")],
+            body: IDWrite(id: id), token: token
+        )
+        guard result.success, result.appointment.paymentConfirmed else { throw CRMError.invalidResponse }
+        return result
+    }
+
     private func fetchDayResource<Value: Decodable>(
         _ path: String, date: String, token: String
     ) async throws -> Value {
@@ -97,6 +166,16 @@ struct CRMAPI: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
+    }
+
+    private func write<Request: Encodable, Response: Decodable>(
+        path: String, method: String, query: [URLQueryItem] = [], body: Request, token: String
+    ) async throws -> Response {
+        var request = request(path: path, query: query, token: token)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        return try await send(request)
     }
 
     private func send<Value: Decodable>(_ request: URLRequest) async throws -> Value {

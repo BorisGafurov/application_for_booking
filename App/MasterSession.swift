@@ -151,9 +151,15 @@ final class MasterSession {
     }
 
     func loadDay(_ key: String) async throws -> Workday {
+        try await authenticated { api, token in try await api.day(key, token: token) }
+    }
+
+    func authenticated<Value: Sendable>(
+        _ operation: (CRMAPI, String) async throws -> Value
+    ) async throws -> Value {
         guard let token else { throw CRMError.sessionExpired }
         do {
-            return try await api.day(key, token: token)
+            return try await operation(api, token)
         } catch let error as CRMError {
             switch error {
             case .sessionExpired, .masterRequired:

@@ -7,6 +7,12 @@ struct ScheduleView: View {
     @State private var failure: DayFailure?
     @State private var latestRequest: UUID?
     @State private var confirmsSignOut = false
+    @State private var sheet: Sheet?
+
+    private enum Sheet: String, Identifiable {
+        case month, create, schedule
+        var id: Self { self }
+    }
 
     private struct DayFailure {
         let key: String
@@ -30,6 +36,7 @@ struct ScheduleView: View {
                         dayButton(1, label: "Следующий день", icon: "chevron.right")
                     }
                     .buttonStyle(.borderless)
+                    Button("Календарь месяца", systemImage: "calendar") { sheet = .month }
                 }
 
                 if let failure, failure.key == dateKey {
@@ -52,6 +59,7 @@ struct ScheduleView: View {
                         } else {
                             Label("Выходной", systemImage: "moon")
                         }
+                        Button("Изменить график", systemImage: "clock.badge.checkmark") { sheet = .schedule }
                     }
                     Section("Записи") {
                         if workday.appointments.isEmpty {
@@ -60,7 +68,7 @@ struct ScheduleView: View {
                         }
                         ForEach(workday.appointments) { appointment in
                             NavigationLink {
-                                AppointmentDetailView(appointment: appointment)
+                                AppointmentDetailView(session: session, appointment: appointment, onUpdate: reload)
                             } label: {
                                 appointmentRow(appointment)
                             }
@@ -72,6 +80,9 @@ struct ScheduleView: View {
             }
             .navigationTitle("Расписание")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Новая запись", systemImage: "plus") { sheet = .create }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Кабинет", systemImage: "person.crop.circle") {
                         Button("Заблокировать", systemImage: "lock") { session.lock() }
@@ -94,6 +105,25 @@ struct ScheduleView: View {
             }
             .task(id: dateKey) { await load(dateKey) }
             .refreshable { await load(dateKey) }
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .month:
+                    MonthCalendarView(session: session, selected: selectedDate) { selectedDate = $0 }
+                case .create:
+                    AppointmentEditor(session: session, day: selectedDate,
+                                      startTime: workday?.date == dateKey ? workday?.schedule.startTime ?? "10:00" : "10:00") { saved in
+                        if let date = SalonDate.date(saved.date), SalonDate.key(selectedDate) != saved.date {
+                            selectedDate = date
+                        } else {
+                            reload()
+                        }
+                    }
+                case .schedule:
+                    if let workday, workday.date == dateKey {
+                        WorkScheduleEditor(session: session, day: selectedDate, schedule: workday.schedule, onSave: reload)
+                    }
+                }
+            }
         }
     }
 
@@ -138,5 +168,10 @@ struct ScheduleView: View {
             guard !Task.isCancelled, latestRequest == request, SalonDate.key(selectedDate) == key else { return }
             failure = DayFailure(key: key, message: error.localizedDescription)
         }
+    }
+
+    private func reload() {
+        let key = SalonDate.key(selectedDate)
+        Task { await load(key) }
     }
 }

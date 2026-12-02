@@ -12,8 +12,32 @@ struct WorkSchedule: Decodable {
     let endTime: String
 }
 
+struct MonthSchedule: Decodable {
+    let overrides: [String: WorkSchedule]
+}
+
+struct AppointmentCountEntry: Decodable {
+    let date: String
+    let status: String
+}
+
+enum AppointmentStatus: String, CaseIterable, Identifiable, Encodable {
+    case pending, confirmed, completed, cancelled
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .pending: "Ожидает"
+        case .confirmed: "Подтверждена"
+        case .completed: "Завершена"
+        case .cancelled: "Отменена"
+        }
+    }
+}
+
 struct Appointment: Decodable, Identifiable {
-    enum ID: Decodable, Hashable {
+    enum ID: Codable, Hashable {
         case number(Int64)
         case text(String)
 
@@ -25,33 +49,44 @@ struct Appointment: Decodable, Identifiable {
                 self = .text(try container.decode(String.self))
             }
         }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case let .number(value): try container.encode(value)
+            case let .text(value): try container.encode(value)
+            }
+        }
+
+        var queryValue: String {
+            switch self {
+            case let .number(value): String(value)
+            case let .text(value): value
+            }
+        }
     }
 
     let id: ID
     let clientName: String
     let phone: String
+    let date: String
     let time: String
     let serviceNames: String
     let durationMin: Int
-    let status: String
+    var status: String
     let platform: String
     let totalPrice: Decimal
     let originalPrice: Decimal?
     let discountAmount: Decimal?
     let notes: String?
-    let clientConfirmed: Bool?
-    let reminderSent: Bool?
-    let reminderChannels: [String]?
-    let paymentConfirmed: Bool?
+    var clientConfirmed: Bool?
+    var reminderSent: Bool?
+    var reminderChannels: [String]?
+    var paymentConfirmed: Bool?
+    var paidAt: String?
 
     var statusName: String {
-        switch status {
-        case "pending": "Ожидает"
-        case "confirmed": "Подтверждена"
-        case "completed": "Завершена"
-        case "cancelled": "Отменена"
-        default: "Неизвестный статус"
-        }
+        AppointmentStatus(rawValue: status)?.title ?? "Неизвестный статус"
     }
 
     var reminderDescription: String {
@@ -82,11 +117,37 @@ enum SalonDate {
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
+        calendar.firstWeekday = 2
         return calendar
     }
 
     static func key(_ date: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    static func timeKey(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour!, parts.minute!)
+    }
+
+    static func time(_ value: String, on day: Date) -> Date? {
+        let parts = value.split(separator: ":")
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)
+    }
+
+    static func timestamp(_ value: String) -> Date? {
+        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
+            ?? (try? Date.ISO8601FormatStyle().parse(value))
+    }
+
+    static func date(_ value: String) -> Date? {
+        let parts = value.split(separator: "-")
+        guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]),
+              let day = Int(parts[2]) else { return nil }
+        let result = calendar.date(from: DateComponents(year: year, month: month, day: day))
+        return result.flatMap { key($0) == value ? $0 : nil }
     }
 }

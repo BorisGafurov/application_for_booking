@@ -1,0 +1,182 @@
+import SwiftUI
+
+struct MonthCalendarView: View {
+    let session: MasterSession
+    let selected: Date
+    let onSelect: (Date) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var month: Date
+    @State private var overrides: [String: WorkSchedule] = [:]
+    @State private var loadedMonth: String?
+    @State private var counts: [String: Int]?
+    @State private var scheduleError: String?
+    @State private var countError: String?
+    @State private var scheduleRetry = 0
+    @State private var countRetry = 0
+
+    init(session: MasterSession, selected: Date, onSelect: @escaping (Date) -> Void) {
+        self.session = session
+        self.selected = selected
+        self.onSelect = onSelect
+        _month = State(initialValue: SalonDate.calendar.dateInterval(of: .month, for: selected)?.start ?? selected)
+    }
+
+    private var monthKey: String { String(SalonDate.key(month).prefix(7)) }
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    HStack {
+                        monthButton(-1, icon: "chevron.left", label: "Предыдущий месяц")
+                        Spacer()
+                        Text(month.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).month(.wide).year()))
+                            .font(.headline)
+                        Spacer()
+                        monthButton(1, icon: "chevron.right", label: "Следующий месяц")
+                    }
+                    daysGrid
+                    if loadedMonth != monthKey && scheduleError == nil {
+                        ProgressView("Загружаем график…")
+                    }
+                    if counts == nil && countError == nil {
+                        ProgressView("Загружаем количество записей…")
+                    }
+                    if let scheduleError {
+                        retryButton(scheduleError) { scheduleRetry += 1 }
+                    }
+                    if let countError {
+                        retryButton(countError) { countRetry += 1 }
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Календарь")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Сегодня") { select(Date()) }
+                }
+            }
+            .task(id: "\(monthKey)/\(scheduleRetry)") { await loadSchedule(monthKey) }
+            .task(id: countRetry) { await loadCounts() }
+        }
+    }
+
+    private var daysGrid: some View {
+        let calendar = SalonDate.calendar
+        let weekday = calendar.component(.weekday, from: month)
+        let leading = (weekday - calendar.firstWeekday + 7) % 7
+        let days = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], id: \.self) { name in
+                Text(name).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            ForEach(0..<leading, id: \.self) { _ in Color.clear }
+            ForEach(0..<days, id: \.self) { offset in
+                if let date = calendar.date(byAdding: .day, value: offset, to: month) {
+                    dayButton(date, dayNumber: offset + 1)
+                }
+            }
+        }
+    }
+
+    private func dayButton(_ date: Date, dayNumber: Int) -> some View {
+        let key = SalonDate.key(date)
+        let working = isWorking(date, key: key)
+        let count = counts?[key, default: 0]
+        let highlighted = SalonDate.calendar.isDate(date, inSameDayAs: selected)
+        return Button {
+            select(date)
+        } label: {
+            VStack(spacing: 2) {
+                Text(dayNumber, format: .number).font(.body.monospacedDigit())
+                if let count, count != 0 {
+                    Text(count, format: .number).font(.caption2.monospacedDigit())
+                } else {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 4))
+                        .opacity(working == true ? 1 : 0)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .foregroundStyle(highlighted ? Color.white : (working == false ? Color.secondary : Color.primary))
+            .background(highlighted ? Color.accentColor : (working == true ? Color.accentColor.opacity(0.12) : .clear),
+                        in: .rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).day().month()))
+        .accessibilityValue(accessibilityValue(working: working, count: count))
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
+    }
+
+    private func isWorking(_ date: Date, key: String) -> Bool? {
+        guard loadedMonth == monthKey else { return nil }
+        let weekday = SalonDate.calendar.component(.weekday, from: date)
+        return overrides[key]?.isWorking ?? (weekday == 3 || weekday == 7)
+    }
+
+    private func accessibilityValue(working: Bool?, count: Int?) -> String {
+        var description: [String] = []
+        if let working { description.append(working ? "Рабочий день" : "Выходной") }
+        if let count { description.append("Записей: \(count)") }
+        return description.joined(separator: ", ")
+    }
+
+    private func monthButton(_ offset: Int, icon: String, label: String) -> some View {
+        Button {
+            if let next = SalonDate.calendar.date(byAdding: .month, value: offset, to: month) { month = next }
+        } label: {
+            Image(systemName: icon).frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func retryButton(_ message: String, action: @escaping () -> Void) -> some View {
+        VStack {
+            Text(message).foregroundStyle(.secondary)
+            Button("Повторить", action: action)
+        }
+    }
+
+    private func select(_ date: Date) {
+        onSelect(date)
+        dismiss()
+    }
+
+    private func loadSchedule(_ key: String) async {
+        scheduleError = nil
+        loadedMonth = nil
+        do {
+            let result = try await session.authenticated { api, token in
+                try await api.monthSchedule(key, token: token)
+            }
+            try Task.checkCancellation()
+            guard monthKey == key else { return }
+            overrides = result.overrides
+            loadedMonth = key
+        } catch {
+            guard !Task.isCancelled, monthKey == key else { return }
+            scheduleError = error.localizedDescription
+        }
+    }
+
+    private func loadCounts() async {
+        countError = nil
+        do {
+            let result = try await session.authenticated { api, token in
+                try await api.appointmentCounts(token: token)
+            }
+            try Task.checkCancellation()
+            counts = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            countError = error.localizedDescription
+        }
+    }
+}
