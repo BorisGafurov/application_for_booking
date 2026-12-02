@@ -69,22 +69,27 @@ struct CRMAPI: Sendable {
         }
     }
 
-    private static let liveSession: URLSession = {
+    private static let liveSession = makeSession(requestTimeout: 20, resourceTimeout: 30)
+    private static let liveBroadcastSession = makeSession(requestTimeout: 600, resourceTimeout: 660)
+
+    private static func makeSession(requestTimeout: TimeInterval, resourceTimeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForRequest = 20
-        configuration.timeoutIntervalForResource = 30
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = resourceTimeout
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
-    }()
+    }
 
     private let baseURL: URL
     private let session: URLSession
+    private let broadcastSession: URLSession
 
     init(baseURL: URL = URL(string: "https://srezforma.ru")!, session: URLSession? = nil) {
         self.baseURL = baseURL
         self.session = session ?? Self.liveSession
+        self.broadcastSession = session ?? Self.liveBroadcastSession
     }
 
     func signIn(login: String, password: String) async throws -> String {
@@ -177,6 +182,26 @@ struct CRMAPI: Sendable {
         guard result.success else { throw CRMError.invalidResponse }
     }
 
+    func reviews(rating: Int?, offset: Int, token: String) async throws -> MasterReviewsPage {
+        var query: [URLQueryItem] = [.init(name: "limit", value: "50"), .init(name: "offset", value: String(offset))]
+        if let rating { query.append(.init(name: "rating", value: String(rating))) }
+        let page: MasterReviewsPage = try await send(request(path: "api/crm/reviews", query: query, token: token))
+        guard page.success else { throw CRMError.invalidResponse }
+        return page
+    }
+
+    func broadcastOverview(token: String) async throws -> BroadcastOverview {
+        try await send(request(path: "api/crm/broadcast", token: token))
+    }
+
+    func sendBroadcast(_ draft: BroadcastDraft, token: String) async throws -> BroadcastResult.Stats {
+        let result: BroadcastResult = try await write(
+            path: "api/crm/broadcast", method: "POST", body: draft, token: token, using: broadcastSession
+        )
+        guard result.success else { throw CRMError.invalidResponse }
+        return result.stats
+    }
+
     private func fetchDayResource<Value: Decodable>(
         _ path: String, date: String, token: String
     ) async throws -> Value {
@@ -193,17 +218,21 @@ struct CRMAPI: Sendable {
     }
 
     private func write<Request: Encodable, Response: Decodable>(
-        path: String, method: String, query: [URLQueryItem] = [], body: Request, token: String
+        path: String, method: String, query: [URLQueryItem] = [], body: Request, token: String,
+        using alternateSession: URLSession? = nil
     ) async throws -> Response {
         var request = request(path: path, query: query, token: token)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
-        return try await send(request)
+        if let alternateSession {
+            request.timeoutInterval = alternateSession.configuration.timeoutIntervalForRequest
+        }
+        return try await send(request, using: alternateSession)
     }
 
-    private func send<Value: Decodable>(_ request: URLRequest) async throws -> Value {
-        let (data, response) = try await session.data(for: request)
+    private func send<Value: Decodable>(_ request: URLRequest, using alternateSession: URLSession? = nil) async throws -> Value {
+        let (data, response) = try await (alternateSession ?? session).data(for: request)
         guard let response = response as? HTTPURLResponse else { throw CRMError.invalidResponse }
         let decoder = JSONDecoder()
 

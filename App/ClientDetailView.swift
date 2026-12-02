@@ -25,7 +25,7 @@ struct ClientDetailView: View {
     var body: some View {
         List {
             Section("Клиент") {
-                if let url = phoneURL {
+                if let url = ContactURL.phone(client.phone) {
                     Link(destination: url) { Label(client.phone, systemImage: "phone") }
                 }
                 LabeledContent("Канал", value: Appointment.platformName(client.platform))
@@ -36,13 +36,13 @@ struct ClientDetailView: View {
                 LabeledContent("Бонусный баланс", value: client.bonusBalance?.formatted(.currency(code: "RUB")) ?? "—")
             }
             Section("Мессенджеры и соцсети") {
-                contact("ВКонтакте", value: client.vkProfile, url: webURL(client.vkProfile))
+                contact("ВКонтакте", value: client.vkProfile, url: ContactURL.web(client.vkProfile))
                 contact("Telegram", value: client.telegramProfile, url: client.username.isEmpty
-                        ? nil : profileURL(client.username, host: "t.me"))
+                        ? nil : ContactURL.profile(client.username, host: "t.me"))
                 contact("MAX ID", value: client.maxUserId ?? "", url: nil)
                 contact("Instagram", value: client.socialInstagram,
-                        url: client.socialInstagram.contains("://") ? webURL(client.socialInstagram)
-                            : profileURL(client.socialInstagram, host: "instagram.com"))
+                        url: client.socialInstagram.contains("://") ? ContactURL.web(client.socialInstagram)
+                            : ContactURL.profile(client.socialInstagram, host: "instagram.com"))
             }
             if !client.comment.isEmpty {
                 Section("Комментарий") { Text(client.comment) }
@@ -76,13 +76,6 @@ struct ClientDetailView: View {
         return date.formatted(Date.FormatStyle(date: .abbreviated, timeZone: SalonDate.timeZone))
     }
 
-    private var phoneURL: URL? {
-        let digits = client.phone.filter(\.isNumber)
-        guard !digits.isEmpty else { return nil }
-        let prefix = client.phone.hasPrefix("+") ? "+" : ""
-        return URL(string: "tel:\(prefix)\(digits)")
-    }
-
     @ViewBuilder
     private func contact(_ label: String, value: String, url: URL?) -> some View {
         if !value.isEmpty {
@@ -92,17 +85,6 @@ struct ClientDetailView: View {
                 LabeledContent(label, value: value)
             }
         }
-    }
-
-    private func webURL(_ value: String) -> URL? {
-        guard let url = URL(string: value), ["https", "http"].contains(url.scheme), url.host != nil else { return nil }
-        return url
-    }
-
-    private func profileURL(_ value: String, host: String) -> URL? {
-        let name = value.drop(while: { $0 == "@" })
-        guard !name.isEmpty, name.allSatisfy({ $0.isLetter || $0.isNumber || "_.".contains($0) }) else { return nil }
-        return URL(string: "https://\(host)/\(name)")
     }
 
     private func delete() {

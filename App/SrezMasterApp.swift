@@ -23,6 +23,9 @@ struct SrezMasterApp: App {
                         Tab("Клиенты", systemImage: "person.2") {
                             ClientsView(session: session)
                         }
+                        Tab("Ещё", systemImage: "ellipsis.circle") {
+                            MasterMoreView(session: session)
+                        }
                     }
                 }
             }
