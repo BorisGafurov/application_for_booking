@@ -43,6 +43,11 @@ struct CRMAPI: Sendable {
         let appointment: Appointment
     }
 
+    private struct ClientResult: Decodable {
+        let success: Bool
+        let client: MasterClient
+    }
+
     private struct StatusWrite: Encodable {
         let id: Appointment.ID
         let status: AppointmentStatus
@@ -151,6 +156,25 @@ struct CRMAPI: Sendable {
         )
         guard result.success, result.appointment.paymentConfirmed else { throw CRMError.invalidResponse }
         return result
+    }
+
+    func clients(token: String) async throws -> [MasterClient] {
+        try await send(request(path: "api/crm/clients", token: token))
+    }
+
+    func saveClient(_ changes: ClientWrite, token: String) async throws -> MasterClient {
+        let result: ClientResult = try await write(
+            path: "api/crm/clients", method: changes.id == nil ? "POST" : "PATCH", body: changes, token: token
+        )
+        guard result.success else { throw CRMError.invalidResponse }
+        return result.client
+    }
+
+    func deleteClient(_ id: String, token: String) async throws {
+        var request = request(path: "api/crm/clients", query: [.init(name: "id", value: id)], token: token)
+        request.httpMethod = "DELETE"
+        let result: Success = try await send(request)
+        guard result.success else { throw CRMError.invalidResponse }
     }
 
     private func fetchDayResource<Value: Decodable>(

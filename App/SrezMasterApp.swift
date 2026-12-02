@@ -16,7 +16,14 @@ struct SrezMasterApp: App {
                 case .locked:
                     lockedView
                 case .signedIn:
-                    ScheduleView(session: session)
+                    TabView {
+                        Tab("Расписание", systemImage: "calendar") {
+                            ScheduleView(session: session)
+                        }
+                        Tab("Клиенты", systemImage: "person.2") {
+                            ClientsView(session: session)
+                        }
+                    }
                 }
             }
             .overlay {

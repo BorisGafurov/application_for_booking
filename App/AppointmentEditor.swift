@@ -17,6 +17,7 @@ struct AppointmentEditor: View {
     @State private var priceInput = ""
     @State private var saving = false
     @State private var error: String?
+    @State private var showsClientPicker = false
 
     init(session: MasterSession, original: Appointment? = nil, day: Date, startTime: String = "10:00",
          onSave: @escaping (Appointment) -> Void) {
@@ -73,6 +74,7 @@ struct AppointmentEditor: View {
                     TextField("Телефон", text: $phone)
                         .keyboardType(.phonePad)
                         .textContentType(.telephoneNumber)
+                    Button("Выбрать клиента", systemImage: "person.crop.circle") { showsClientPicker = true }
                 }
                 Section("Время визита") {
                     DatePicker("Дата", selection: $date, displayedComponents: .date)
@@ -126,6 +128,12 @@ struct AppointmentEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Сохранить", action: save).disabled(!canSave)
                 }
+            }
+        }
+        .sheet(isPresented: $showsClientPicker) {
+            ClientsView(session: session, search: phone.isEmpty ? name : phone) { client in
+                name = client.name
+                phone = client.phone
             }
         }
         .interactiveDismissDisabled(saving)
