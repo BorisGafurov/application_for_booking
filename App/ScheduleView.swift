@@ -50,6 +50,10 @@ struct ScheduleView: View {
                 }
 
                 if let workday, workday.date == dateKey {
+                    Section("Выбранный день") {
+                        LabeledContent("Записей", value: workday.appointments.count.formatted())
+                        LabeledContent("Выручка по записям", value: ReportFormat.money(workday.projectedRevenue))
+                    }
                     Section("График") {
                         if workday.schedule.isWorking {
                             Label(
@@ -60,6 +64,11 @@ struct ScheduleView: View {
                             Label("Выходной", systemImage: "moon")
                         }
                         Button("Изменить график", systemImage: "clock.badge.checkmark") { sheet = .schedule }
+                        NavigationLink {
+                            DayTimelineView(session: session, date: selectedDate, workday: workday, onUpdate: acceptTimelineDay)
+                        } label: {
+                            Label("Временная сетка", systemImage: "calendar.day.timeline.left")
+                        }
                     }
                     Section("Записи") {
                         if workday.appointments.isEmpty {
@@ -173,5 +182,12 @@ struct ScheduleView: View {
     private func reload() {
         let key = SalonDate.key(selectedDate)
         Task { await load(key) }
+    }
+
+    private func acceptTimelineDay(_ newDay: Workday) {
+        guard SalonDate.key(selectedDate) == newDay.date else { return }
+        latestRequest = nil
+        failure = nil
+        workday = newDay
     }
 }

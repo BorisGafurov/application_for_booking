@@ -91,7 +91,7 @@ struct ExpenseReportView: View {
     private func summarySection(_ summary: ExpenseReport.Summary) -> some View {
         Section("За месяц") {
             LabeledContent("Выручка", value: ReportFormat.money(summary.revenue))
-            LabeledContent("Оплаченных визитов", value: summary.appointmentCount.formatted())
+            LabeledContent("Подтверждённых и завершённых визитов", value: summary.appointmentCount.formatted())
             LabeledContent("Расходы вручную", value: ReportFormat.money(summary.manualExpenses))
             LabeledContent("Расходы на СМС", value: ReportFormat.money(summary.smsExpenses))
             LabeledContent("Общие расходы", value: ReportFormat.money(summary.totalExpenses))

@@ -4,6 +4,12 @@ struct Workday {
     let date: String
     let schedule: WorkSchedule
     let appointments: [Appointment]
+
+    var projectedRevenue: Decimal {
+        appointments.reduce(0) { sum, appointment in
+            ["confirmed", "completed"].contains(appointment.status) ? sum + appointment.totalPrice : sum
+        }
+    }
 }
 
 struct WorkSchedule: Decodable {
@@ -19,6 +25,11 @@ struct MonthSchedule: Decodable {
 struct AppointmentCountEntry: Decodable {
     let date: String
     let status: String
+}
+
+struct AppointmentDigest {
+    var countsByDate: [String: Int] = [:]
+    var pending = 0
 }
 
 enum AppointmentStatus: String, CaseIterable, Identifiable, Encodable {

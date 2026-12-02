@@ -9,7 +9,7 @@ struct MonthCalendarView: View {
     @State private var month: Date
     @State private var overrides: [String: WorkSchedule] = [:]
     @State private var loadedMonth: String?
-    @State private var counts: [String: Int]?
+    @State private var digest: AppointmentDigest?
     @State private var scheduleError: String?
     @State private var countError: String?
     @State private var scheduleRetry = 0
@@ -38,10 +38,14 @@ struct MonthCalendarView: View {
                         monthButton(1, icon: "chevron.right", label: "Следующий месяц")
                     }
                     daysGrid
+                    if let digest {
+                        LabeledContent("Ожидают ответа", value: digest.pending.formatted())
+                            .font(.footnote)
+                    }
                     if loadedMonth != monthKey && scheduleError == nil {
                         ProgressView("Загружаем график…")
                     }
-                    if counts == nil && countError == nil {
+                    if digest == nil && countError == nil {
                         ProgressView("Загружаем количество записей…")
                     }
                     if let scheduleError {
@@ -89,7 +93,7 @@ struct MonthCalendarView: View {
     private func dayButton(_ date: Date, dayNumber: Int) -> some View {
         let key = SalonDate.key(date)
         let working = isWorking(date, key: key)
-        let count = counts?[key, default: 0]
+        let count = digest?.countsByDate[key, default: 0]
         let highlighted = SalonDate.calendar.isDate(date, inSameDayAs: selected)
         return Button {
             select(date)
@@ -170,10 +174,10 @@ struct MonthCalendarView: View {
         countError = nil
         do {
             let result = try await session.authenticated { api, token in
-                try await api.appointmentCounts(token: token)
+                try await api.appointmentDigest(token: token)
             }
             try Task.checkCancellation()
-            counts = result
+            digest = result
         } catch {
             guard !Task.isCancelled else { return }
             countError = error.localizedDescription

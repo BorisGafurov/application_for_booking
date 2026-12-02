@@ -36,6 +36,9 @@ struct ClientsView: View {
                     ProgressView("Загружаем клиентов…")
                 } else if clients != nil {
                     let matches = matchingClients
+                    if onSelect == nil, search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Всего клиентов: \(matches.count)").foregroundStyle(.secondary)
+                    }
                     if matches.isEmpty {
                         ContentUnavailableView("Клиенты не найдены", systemImage: "person.crop.circle.badge.questionmark")
                     }

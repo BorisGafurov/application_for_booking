@@ -126,11 +126,14 @@ struct CRMAPI: Sendable {
         ))
     }
 
-    func appointmentCounts(token: String) async throws -> [String: Int] {
+    func appointmentDigest(token: String) async throws -> AppointmentDigest {
         let entries: [AppointmentCountEntry] = try await send(request(path: "api/crm/appointments", token: token))
-        return entries.reduce(into: [:]) { counts, entry in
+        return entries.reduce(into: AppointmentDigest()) { digest, entry in
             if entry.status != AppointmentStatus.cancelled.rawValue {
-                counts[entry.date, default: 0] += 1
+                digest.countsByDate[entry.date, default: 0] += 1
+            }
+            if entry.status == AppointmentStatus.pending.rawValue {
+                digest.pending += 1
             }
         }
     }
