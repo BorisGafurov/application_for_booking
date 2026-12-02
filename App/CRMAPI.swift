@@ -1,0 +1,127 @@
+import Foundation
+
+enum CRMError: LocalizedError {
+    case invalidCredentials
+    case sessionExpired
+    case masterRequired
+    case invalidResponse
+    case http(status: Int, message: String?)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidCredentials: "Проверьте логин и пароль мастера."
+        case .sessionExpired: "Срок действия сессии истёк. Войдите снова."
+        case .masterRequired: "Войдите с учётной записью мастера."
+        case .invalidResponse: "Сервер вернул данные в неожиданном формате."
+        case let .http(status, message): message ?? "Ошибка сервера (\(status))."
+        }
+    }
+}
+
+struct CRMAPI: Sendable {
+    private struct Credentials: Encodable {
+        let login: String
+        let password: String
+    }
+
+    private struct LoginResponse: Decodable {
+        let success: Bool
+        let role: String?
+        let token: String?
+        let error: String?
+    }
+
+    private struct ErrorBody: Decodable {
+        let error: String?
+    }
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    private static let liveSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 30
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    private let baseURL: URL
+    private let session: URLSession
+
+    init(baseURL: URL = URL(string: "https://srezforma.ru")!, session: URLSession? = nil) {
+        self.baseURL = baseURL
+        self.session = session ?? Self.liveSession
+    }
+
+    func signIn(login: String, password: String) async throws -> String {
+        var request = request(path: "api/auth")
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(Credentials(login: login, password: password))
+        let reply: LoginResponse = try await send(request)
+
+        guard reply.success else { throw CRMError.http(status: 200, message: reply.error) }
+        guard reply.role == "master" else { throw CRMError.masterRequired }
+        guard let token = reply.token, !token.isEmpty else { throw CRMError.invalidResponse }
+        return token
+    }
+
+    func day(_ date: String, token: String) async throws -> Workday {
+        async let appointments: [Appointment] = fetchDayResource("api/crm/appointments", date: date, token: token)
+        async let schedule: WorkSchedule = fetchDayResource("api/crm/schedule", date: date, token: token)
+        return try await Workday(date: date, schedule: schedule, appointments: appointments)
+    }
+
+    private func fetchDayResource<Value: Decodable>(
+        _ path: String, date: String, token: String
+    ) async throws -> Value {
+        let request = request(path: path, query: [.init(name: "date", value: date)], token: token)
+        return try await send(request)
+    }
+
+    private func request(path: String, query: [URLQueryItem] = [], token: String? = nil) -> URLRequest {
+        let url = query.isEmpty ? baseURL.appending(path: path) : baseURL.appending(path: path).appending(queryItems: query)
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    private func send<Value: Decodable>(_ request: URLRequest) async throws -> Value {
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw CRMError.invalidResponse }
+        let decoder = JSONDecoder()
+
+        guard (200..<300).contains(response.statusCode) else {
+            if request.value(forHTTPHeaderField: "Authorization") != nil {
+                switch response.statusCode {
+                case 401: throw CRMError.sessionExpired
+                case 403: throw CRMError.masterRequired
+                default: break
+                }
+            } else if response.statusCode == 401 {
+                throw CRMError.invalidCredentials
+            }
+            let message = (try? decoder.decode(ErrorBody.self, from: data))?.error
+            throw CRMError.http(status: response.statusCode, message: message)
+        }
+
+        do {
+            return try decoder.decode(Value.self, from: data)
+        } catch is DecodingError {
+            throw CRMError.invalidResponse
+        }
+    }
+}

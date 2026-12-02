@@ -1,0 +1,142 @@
+import SwiftUI
+
+struct ScheduleView: View {
+    let session: MasterSession
+    @State private var selectedDate = Date()
+    @State private var workday: Workday?
+    @State private var failure: DayFailure?
+    @State private var latestRequest: UUID?
+    @State private var confirmsSignOut = false
+
+    private struct DayFailure {
+        let key: String
+        let message: String
+    }
+
+    var body: some View {
+        let dateKey = SalonDate.key(selectedDate)
+
+        NavigationStack {
+            List {
+                Section {
+                    DatePicker("Дата", selection: $selectedDate, displayedComponents: .date)
+                        .environment(\.calendar, SalonDate.calendar)
+                        .environment(\.timeZone, SalonDate.timeZone)
+                    HStack {
+                        dayButton(-1, label: "Предыдущий день", icon: "chevron.left")
+                        Spacer()
+                        Button("Сегодня") { selectedDate = Date() }
+                        Spacer()
+                        dayButton(1, label: "Следующий день", icon: "chevron.right")
+                    }
+                    .buttonStyle(.borderless)
+                }
+
+                if let failure, failure.key == dateKey {
+                    Section {
+                        Text(failure.message)
+                            .foregroundStyle(.secondary)
+                        Button("Повторить") {
+                            Task { await load(dateKey) }
+                        }
+                    }
+                }
+
+                if let workday, workday.date == dateKey {
+                    Section("График") {
+                        if workday.schedule.isWorking {
+                            Label(
+                                "\(workday.schedule.startTime)–\(workday.schedule.endTime)",
+                                systemImage: "clock"
+                            )
+                        } else {
+                            Label("Выходной", systemImage: "moon")
+                        }
+                    }
+                    Section("Записи") {
+                        if workday.appointments.isEmpty {
+                            Text("На этот день записей нет")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(workday.appointments) { appointment in
+                            NavigationLink {
+                                AppointmentDetailView(appointment: appointment)
+                            } label: {
+                                appointmentRow(appointment)
+                            }
+                        }
+                    }
+                } else if failure?.key != dateKey {
+                    Section { ProgressView("Загружаем расписание…") }
+                }
+            }
+            .navigationTitle("Расписание")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Кабинет", systemImage: "person.crop.circle") {
+                        Button("Заблокировать", systemImage: "lock") { session.lock() }
+                        Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            confirmsSignOut = true
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Выйти из кабинета?", isPresented: $confirmsSignOut) {
+                Button("Выйти", role: .destructive) { session.signOut() }
+            }
+            .alert("Сессия", isPresented: Binding(
+                get: { session.message != nil },
+                set: { if !$0 { session.message = nil } }
+            )) {
+                Button("ОК") { session.message = nil }
+            } message: {
+                Text(session.message ?? "")
+            }
+            .task(id: dateKey) { await load(dateKey) }
+            .refreshable { await load(dateKey) }
+        }
+    }
+
+    private func dayButton(_ offset: Int, label: String, icon: String) -> some View {
+        Button {
+            if let date = SalonDate.calendar.date(byAdding: .day, value: offset, to: selectedDate) {
+                selectedDate = date
+            }
+        } label: {
+            Image(systemName: icon)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func appointmentRow(_ appointment: Appointment) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(appointment.time)
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.tint)
+            Text(appointment.clientName)
+                .font(.headline)
+            Text(appointment.serviceNames)
+            Text(appointment.statusName)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func load(_ key: String) async {
+        guard SalonDate.key(selectedDate) == key else { return }
+        let request = UUID()
+        latestRequest = request
+        failure = nil
+        do {
+            let result = try await session.loadDay(key)
+            try Task.checkCancellation()
+            guard latestRequest == request, SalonDate.key(selectedDate) == key else { return }
+            workday = result
+        } catch {
+            guard !Task.isCancelled, latestRequest == request, SalonDate.key(selectedDate) == key else { return }
+            failure = DayFailure(key: key, message: error.localizedDescription)
+        }
+    }
+}
