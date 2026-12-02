@@ -39,6 +39,15 @@ struct CRMAPI: Sendable {
         let success: Bool
     }
 
+    private struct OK: Decodable {
+        let ok: Bool
+    }
+
+    private struct ExpenseResult: Decodable {
+        let ok: Bool
+        let expense: ExpenseRecord
+    }
+
     private struct AppointmentResult: Decodable {
         let appointment: Appointment
     }
@@ -200,6 +209,54 @@ struct CRMAPI: Sendable {
         )
         guard result.success else { throw CRMError.invalidResponse }
         return result.stats
+    }
+
+    func trafficReport(days: Int, token: String) async throws -> TrafficReport {
+        let report: TrafficReport = try await send(request(
+            path: "api/crm/stats", query: [.init(name: "days", value: String(days))], token: token
+        ))
+        guard report.ok else { throw CRMError.invalidResponse }
+        return report
+    }
+
+    func saveSource(_ source: TrafficSourceWrite, token: String) async throws {
+        let result: OK = try await write(path: "api/crm/stats", method: "POST", body: source, token: token)
+        guard result.ok else { throw CRMError.invalidResponse }
+    }
+
+    func deleteSource(_ slug: String, token: String) async throws {
+        var request = request(path: "api/crm/stats", query: [.init(name: "slug", value: slug)], token: token)
+        request.httpMethod = "DELETE"
+        let result: OK = try await send(request)
+        guard result.ok else { throw CRMError.invalidResponse }
+    }
+
+    func expenseReport(month: String, token: String) async throws -> ExpenseReport {
+        let report: ExpenseReport = try await send(request(
+            path: "api/crm/expenses", query: [.init(name: "month", value: month)], token: token
+        ))
+        guard report.ok else { throw CRMError.invalidResponse }
+        return report
+    }
+
+    func saveExpense(_ expense: ExpenseWrite, token: String) async throws -> ExpenseRecord {
+        let result: ExpenseResult = try await write(
+            path: "api/crm/expenses", method: expense.id == nil ? "POST" : "PATCH", body: expense, token: token
+        )
+        guard result.ok else { throw CRMError.invalidResponse }
+        return result.expense
+    }
+
+    func deleteExpense(_ id: Appointment.ID, token: String) async throws {
+        var request = request(path: "api/crm/expenses", query: [.init(name: "id", value: id.queryValue)], token: token)
+        request.httpMethod = "DELETE"
+        let result: OK = try await send(request)
+        guard result.ok else { throw CRMError.invalidResponse }
+    }
+
+    func saveSmsAero(_ settings: SmsAeroSettings, token: String) async throws {
+        let result: OK = try await write(path: "api/crm/expenses", method: "POST", body: settings, token: token)
+        guard result.ok else { throw CRMError.invalidResponse }
     }
 
     private func fetchDayResource<Value: Decodable>(

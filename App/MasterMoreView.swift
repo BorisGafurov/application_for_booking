@@ -21,6 +21,16 @@ struct MasterMoreView: View {
                 } label: {
                     Label("Боты и статус", systemImage: "network")
                 }
+                NavigationLink {
+                    TrafficReportView(session: session)
+                } label: {
+                    Label("Статистика", systemImage: "chart.xyaxis.line")
+                }
+                NavigationLink {
+                    ExpenseReportView(session: session)
+                } label: {
+                    Label("Расходы", systemImage: "wallet.bifold")
+                }
             }
             .navigationTitle("Ещё")
         }

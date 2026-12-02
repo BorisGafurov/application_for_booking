@@ -49,10 +49,7 @@ struct AppointmentEditor: View {
     }
 
     private var parsedPrice: Decimal? {
-        let value = priceInput.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        guard value.wholeMatch(of: /[0-9]+(?:\.[0-9]{1,2})?/) != nil else { return nil }
-        return Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+        ReportFormat.parseAmount(priceInput)
     }
 
     private var usesPriceInput: Bool {
