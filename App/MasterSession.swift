@@ -18,6 +18,7 @@ enum SessionVault {
 
     enum ReadResult {
         case missing
+        case unavailable
         case locked
         case token(String)
     }
@@ -55,6 +56,8 @@ enum SessionVault {
         switch SecItemCopyMatching(attributes as CFDictionary, &item) {
         case errSecItemNotFound:
             return .missing
+        case errSecMissingEntitlement:
+            return .unavailable
         case errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed:
             return .locked
         case errSecSuccess:
@@ -105,6 +108,10 @@ final class MasterSession {
             switch result {
             case .missing:
                 persisted = false
+                state = .signedOut
+            case .unavailable:
+                persisted = false
+                message = "Связка ключей недоступна. Войдите по логину и паролю."
                 state = .signedOut
             case .locked:
                 state = .locked
@@ -181,7 +188,9 @@ final class MasterSession {
 
     func signOut() {
         do {
-            try SessionVault.remove()
+            if persisted || state == .locked {
+                try SessionVault.remove()
+            }
             persisted = false
             token = nil
             message = nil
