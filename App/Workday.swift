@@ -1,18 +1,41 @@
 import Foundation
 
-struct Workday {
+struct Workday: Equatable {
     let date: String
     let schedule: WorkSchedule
     let appointments: [Appointment]
+    let projectedRevenue: Decimal
 
-    var projectedRevenue: Decimal {
-        appointments.reduce(0) { sum, appointment in
-            ["confirmed", "completed"].contains(appointment.status) ? sum + appointment.totalPrice : sum
+    init(date: String, schedule: WorkSchedule, appointments: [Appointment]) {
+        self.date = date
+        self.schedule = schedule
+        self.appointments = appointments
+        projectedRevenue = appointments.reduce(0) { sum, appointment in
+            switch appointment.status {
+            case "confirmed", "completed": sum + appointment.totalPrice
+            default: sum
+            }
         }
     }
 }
 
-struct WorkSchedule: Decodable {
+struct RecentWorkdays {
+    private var values: [Workday] = []
+
+    subscript(date: String) -> Workday? { values.first { $0.date == date } }
+
+    mutating func store(_ day: Workday) {
+        values.removeAll { $0.date == day.date }
+        values.insert(day, at: 0)
+        if values.count > 3 { values.removeLast() }
+    }
+
+    mutating func keepOnly(_ date: String) {
+        values.removeAll { $0.date != date }
+    }
+}
+
+struct WorkSchedule: Decodable, Equatable {
     let isWorking: Bool
     let startTime: String
     let endTime: String
@@ -47,7 +70,7 @@ enum AppointmentStatus: String, CaseIterable, Identifiable, Encodable {
     }
 }
 
-struct Appointment: Decodable, Identifiable {
+struct Appointment: Decodable, Equatable, Identifiable {
     enum ID: Codable, Hashable {
         case number(Int64)
         case text(String)
@@ -125,12 +148,12 @@ struct Appointment: Decodable, Identifiable {
 enum SalonDate {
     static let timeZone = TimeZone(identifier: "Europe/Saratov")!
 
-    static var calendar: Calendar {
+    static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.firstWeekday = 2
         return calendar
-    }
+    }()
 
     static func key(_ date: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

@@ -6,7 +6,21 @@ struct BookingContract {
         try dragSendsOnlyTheNewTime()
         try explicitPriceChangeClearsTheDiscount()
         try timelineShowsOverlapsAndRespectsWorkHours()
+        recentDaysKeepOnlyThreeSnapshots()
         print("Booking contract checks passed.")
+    }
+
+    private static func recentDaysKeepOnlyThreeSnapshots() {
+        var cache = RecentWorkdays()
+        let schedule = WorkSchedule(isWorking: true, startTime: "10:00", endTime: "19:00")
+        for day in 1...4 {
+            cache.store(Workday(date: "2026-12-0\(day)", schedule: schedule, appointments: []))
+        }
+        precondition(cache["2026-12-01"] == nil)
+        precondition(cache["2026-12-02"]?.date == "2026-12-02")
+        cache.keepOnly("2026-12-04")
+        precondition(cache["2026-12-02"] == nil && cache["2026-12-03"] == nil)
+        precondition(cache["2026-12-04"]?.date == "2026-12-04")
     }
 
     private static func dragSendsOnlyTheNewTime() throws {

@@ -1,9 +1,10 @@
 import SwiftUI
+import UIKit
 
 struct ScheduleView: View {
     let session: MasterSession
     @State private var selectedDate = Date()
-    @State private var workday: Workday?
+    @State private var recentDays = RecentWorkdays()
     @State private var failure: DayFailure?
     @State private var latestRequest: UUID?
     @State private var confirmsSignOut = false
@@ -21,6 +22,7 @@ struct ScheduleView: View {
 
     var body: some View {
         let dateKey = SalonDate.key(selectedDate)
+        let workday = recentDays[dateKey]
 
         NavigationStack {
             List {
@@ -49,12 +51,17 @@ struct ScheduleView: View {
                     }
                 }
 
-                if let workday, workday.date == dateKey {
-                    Section("Выбранный день") {
+                Section("Выбранный день") {
+                    if let workday {
                         LabeledContent("Записей", value: workday.appointments.count.formatted())
                         LabeledContent("Выручка по записям", value: ReportFormat.money(workday.projectedRevenue))
+                    } else {
+                        LabeledContent("Записей", value: "—")
+                        LabeledContent("Выручка по записям", value: "—")
                     }
-                    Section("График") {
+                }
+                Section("График") {
+                    if let workday {
                         if workday.schedule.isWorking {
                             Label(
                                 "\(workday.schedule.startTime)–\(workday.schedule.endTime)",
@@ -69,8 +76,12 @@ struct ScheduleView: View {
                         } label: {
                             Label("Временная сетка", systemImage: "calendar.day.timeline.left")
                         }
+                    } else {
+                        Label("Часы работы недоступны", systemImage: "clock").foregroundStyle(.secondary)
                     }
-                    Section("Записи") {
+                }
+                Section("Записи") {
+                    if let workday {
                         if workday.appointments.isEmpty {
                             Text("На этот день записей нет")
                                 .foregroundStyle(.secondary)
@@ -82,9 +93,9 @@ struct ScheduleView: View {
                                 appointmentRow(appointment)
                             }
                         }
+                    } else if failure?.key != dateKey {
+                        ProgressView("Загружаем расписание…")
                     }
-                } else if failure?.key != dateKey {
-                    Section { ProgressView("Загружаем расписание…") }
                 }
             }
             .navigationTitle("Расписание")
@@ -114,13 +125,16 @@ struct ScheduleView: View {
             }
             .task(id: dateKey) { await load(dateKey) }
             .refreshable { await load(dateKey) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                recentDays.keepOnly(dateKey)
+            }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .month:
                     MonthCalendarView(session: session, selected: selectedDate) { selectedDate = $0 }
                 case .create:
                     AppointmentEditor(session: session, day: selectedDate,
-                                      startTime: workday?.date == dateKey ? workday?.schedule.startTime ?? "10:00" : "10:00") { saved in
+                                      startTime: workday?.schedule.startTime ?? "10:00") { saved in
                         if let date = SalonDate.date(saved.date), SalonDate.key(selectedDate) != saved.date {
                             selectedDate = date
                         } else {
@@ -128,7 +142,7 @@ struct ScheduleView: View {
                         }
                     }
                 case .schedule:
-                    if let workday, workday.date == dateKey {
+                    if let workday {
                         WorkScheduleEditor(session: session, day: selectedDate, schedule: workday.schedule, onSave: reload)
                     }
                 }
@@ -172,7 +186,7 @@ struct ScheduleView: View {
             let result = try await session.loadDay(key)
             try Task.checkCancellation()
             guard latestRequest == request, SalonDate.key(selectedDate) == key else { return }
-            workday = result
+            if recentDays[key] != result { recentDays.store(result) }
         } catch {
             guard !Task.isCancelled, latestRequest == request, SalonDate.key(selectedDate) == key else { return }
             failure = DayFailure(key: key, message: error.localizedDescription)
@@ -188,6 +202,6 @@ struct ScheduleView: View {
         guard SalonDate.key(selectedDate) == newDay.date else { return }
         latestRequest = nil
         failure = nil
-        workday = newDay
+        if recentDays[newDay.date] != newDay { recentDays.store(newDay) }
     }
 }
