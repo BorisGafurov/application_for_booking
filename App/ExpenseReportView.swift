@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ExpenseReportView: View {
     let session: MasterSession
+    let cabinetOverview: CabinetOverview
 
     @State private var month = SalonDate.calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
     @State private var report: ExpenseReport?
@@ -23,43 +24,33 @@ struct ExpenseReportView: View {
     private var activeReport: ExpenseReport? { report?.month == monthKey ? report : nil }
 
     var body: some View {
-        List {
-            Section {
-                HStack {
-                    monthButton(-1, icon: "chevron.left", label: "Предыдущий месяц")
-                    Spacer()
-                    Text(month.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).month(.wide).year()))
-                        .font(.headline)
-                    Spacer()
-                    monthButton(1, icon: "chevron.right", label: "Следующий месяц")
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                cabinetOverview
+                monthControls
+                if let loadError {
+                    HStack {
+                        Text(loadError).foregroundStyle(SrezStyle.danger)
+                        Button("Повторить", action: reload).buttonStyle(SrezButtonStyle())
+                    }
+                    .font(.footnote)
+                    .padding(12)
+                    .srezPanel(border: SrezStyle.danger)
                 }
-                Button("Текущий месяц") {
-                    month = SalonDate.calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
+                if let operationError {
+                    Text(operationError).font(.footnote).foregroundStyle(SrezStyle.danger)
+                        .padding(12).srezPanel(border: SrezStyle.danger)
                 }
-            }
-            if let report = activeReport {
-                summarySection(report.summary)
-                smsSection(report.smsAero)
-                categorySection(report)
-                recordsSection(report.expenses)
-            }
-            if loading {
-                Section { ProgressView("Загружаем расходы…") }
-            }
-            if let loadError {
-                Section {
-                    Text(loadError).foregroundStyle(.secondary)
-                    Button("Повторить", action: reload)
+                if let report = activeReport {
+                    smsSection(report.smsAero)
+                    summarySection(report.summary)
+                    categorySection(report)
+                    recordsSection(report.expenses)
                 }
+                if loading { ProgressView("Загружаем расходы…") }
             }
-            if let operationError {
-                Section { Text(operationError).foregroundStyle(.red) }
-            }
-        }
-        .navigationTitle("Расходы")
-        .toolbar {
-            Button("Добавить расход", systemImage: "plus") { editor = Editor(record: nil) }
-                .disabled(removing || activeReport == nil)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 16)
         }
         .task(id: monthKey) { await load(monthKey) }
         .refreshable { await load(monthKey) }
@@ -88,8 +79,39 @@ struct ExpenseReportView: View {
         }
     }
 
+    private var monthControls: some View {
+        let current = SalonDate.calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
+        return VStack(spacing: 8) {
+            HStack {
+                monthButton(-1, icon: "chevron.left", label: "Предыдущий месяц")
+                Spacer(minLength: 0)
+                Label(month.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).month(.wide).year()).uppercased(),
+                      systemImage: "calendar")
+                    .font(.system(size: 14, weight: .bold))
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 34)
+                    .srezPanel(radius: 12, fill: SrezStyle.raised)
+                Spacer(minLength: 0)
+                monthButton(1, icon: "chevron.right", label: "Следующий месяц")
+            }
+            if !SalonDate.calendar.isDate(month, equalTo: current, toGranularity: .month) {
+                Button("Текущий месяц") { month = current }
+                    .font(.caption.bold()).foregroundStyle(SrezStyle.accent)
+            }
+            Button {
+                editor = Editor(record: nil)
+            } label: {
+                Label("Внести расход", systemImage: "plus").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SrezButtonStyle(primary: true))
+            .disabled(removing || activeReport == nil)
+        }
+        .padding(12)
+        .srezPanel(lineWidth: 2)
+    }
+
     private func summarySection(_ summary: ExpenseReport.Summary) -> some View {
-        Section("За месяц") {
+        SrezReportCard("За месяц", icon: "rublesign.circle") {
             LabeledContent("Выручка", value: ReportFormat.money(summary.revenue))
             LabeledContent("Подтверждённых и завершённых визитов", value: summary.appointmentCount.formatted())
             LabeledContent("Расходы вручную", value: ReportFormat.money(summary.manualExpenses))
@@ -101,7 +123,7 @@ struct ExpenseReportView: View {
     }
 
     private func smsSection(_ sms: SmsAeroBalance) -> some View {
-        Section {
+        SrezReportCard("SMS Aero", icon: "bubble.left.and.text.bubble.right") {
             LabeledContent("Статус", value: sms.statusTitle)
             LabeledContent("Баланс", value: ReportFormat.money(sms.balance))
             LabeledContent("СМС за месяц", value: sms.monthlyMessageCount?.formatted() ?? "—")
@@ -120,15 +142,14 @@ struct ExpenseReportView: View {
                 showingSmsSettings = true
             }
             Link("Пополнить баланс SMS Aero", destination: URL(string: "https://smsaero.ru/cabinet/pay/")!)
-        } header: {
-            Text("SMS Aero")
         }
+        .buttonStyle(SrezButtonStyle())
     }
 
     private func categorySection(_ report: ExpenseReport) -> some View {
         let ordered = report.predefinedCategories +
             report.categoriesSummary.keys.filter { !report.predefinedCategories.contains($0) }.sorted()
-        return Section("По категориям") {
+        return SrezReportCard("По категориям", icon: "chart.pie") {
             ForEach(ordered, id: \.self) { category in
                 LabeledContent(category, value: ReportFormat.money(report.categoriesSummary[category] ?? 0))
             }
@@ -136,25 +157,27 @@ struct ExpenseReportView: View {
     }
 
     private func recordsSection(_ expenses: [ExpenseRecord]) -> some View {
-        Section("Журнал расходов") {
+        SrezReportCard("Журнал расходов", icon: "list.bullet.rectangle") {
             if expenses.isEmpty { Text("Расходов за месяц нет").foregroundStyle(.secondary) }
             ForEach(expenses) { item in
-                Button {
-                    editor = Editor(record: item)
-                } label: {
+                HStack(spacing: 7) {
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent(item.category, value: ReportFormat.money(item.amount))
-                        Text(item.expenseDate).font(.footnote).foregroundStyle(.secondary)
+                            .fontWeight(.semibold)
+                        Text(item.expenseDate).font(.caption).foregroundStyle(.secondary)
                         if !item.description.isEmpty {
-                            Text(item.description).font(.footnote).foregroundStyle(.secondary)
+                            Text(item.description).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    Button("Редактировать расход", systemImage: "pencil") { editor = Editor(record: item) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(SrezButtonStyle())
+                    Button("Удалить расход", systemImage: "trash", role: .destructive) { deleting = item }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(SrezButtonStyle())
                 }
-                .buttonStyle(.plain)
-                .swipeActions(allowsFullSwipe: false) {
-                    Button("Удалить", role: .destructive) { deleting = item }
-                }
-                .accessibilityAction(named: Text("Удалить расход")) { deleting = item }
+                .padding(8)
+                .srezPanel(radius: 12, fill: SrezStyle.raised)
                 .disabled(removing)
             }
         }
@@ -164,9 +187,9 @@ struct ExpenseReportView: View {
         Button {
             if let updated = SalonDate.calendar.date(byAdding: .month, value: offset, to: month) { month = updated }
         } label: {
-            Image(systemName: icon).frame(minWidth: 44, minHeight: 44)
+            Image(systemName: icon).frame(minWidth: 24, minHeight: 36)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(SrezButtonStyle())
         .accessibilityLabel(label)
     }
 

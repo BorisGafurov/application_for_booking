@@ -4,6 +4,9 @@ import UIKit
 struct ScheduleView: View {
     let session: MasterSession
     @State private var selectedDate = Date()
+    @State private var section: CabinetSection = .schedule
+    @State private var pendingCount: Int?
+    @State private var clientCount: Int?
     @State private var recentDays = RecentWorkdays()
     @State private var failure: DayFailure?
     @State private var latestRequest: UUID?
@@ -25,93 +28,26 @@ struct ScheduleView: View {
         let workday = recentDays[dateKey]
 
         NavigationStack {
-            List {
-                Section {
-                    DatePicker("Дата", selection: $selectedDate, displayedComponents: .date)
-                        .environment(\.calendar, SalonDate.calendar)
-                        .environment(\.timeZone, SalonDate.timeZone)
-                    HStack {
-                        dayButton(-1, label: "Предыдущий день", icon: "chevron.left")
-                        Spacer()
-                        Button("Сегодня") { selectedDate = Date() }
-                        Spacer()
-                        dayButton(1, label: "Следующий день", icon: "chevron.right")
-                    }
-                    .buttonStyle(.borderless)
-                    Button("Календарь месяца", systemImage: "calendar") { sheet = .month }
-                }
-
-                if let failure, failure.key == dateKey {
-                    Section {
-                        Text(failure.message)
-                            .foregroundStyle(.secondary)
-                        Button("Повторить") {
-                            Task { await load(dateKey) }
-                        }
-                    }
-                }
-
-                Section("Выбранный день") {
-                    if let workday {
-                        LabeledContent("Записей", value: workday.appointments.count.formatted())
-                        LabeledContent("Выручка по записям", value: ReportFormat.money(workday.projectedRevenue))
-                    } else {
-                        LabeledContent("Записей", value: "—")
-                        LabeledContent("Выручка по записям", value: "—")
-                    }
-                }
-                Section("График") {
-                    if let workday {
-                        if workday.schedule.isWorking {
-                            Label(
-                                "\(workday.schedule.startTime)–\(workday.schedule.endTime)",
-                                systemImage: "clock"
-                            )
-                        } else {
-                            Label("Выходной", systemImage: "moon")
-                        }
-                        Button("Изменить график", systemImage: "clock.badge.checkmark") { sheet = .schedule }
-                        NavigationLink {
-                            DayTimelineView(session: session, date: selectedDate, workday: workday, onUpdate: acceptTimelineDay)
-                        } label: {
-                            Label("Временная сетка", systemImage: "calendar.day.timeline.left")
-                        }
-                    } else {
-                        Label("Часы работы недоступны", systemImage: "clock").foregroundStyle(.secondary)
-                    }
-                }
-                Section("Записи") {
-                    if let workday {
-                        if workday.appointments.isEmpty {
-                            Text("На этот день записей нет")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(workday.appointments) { appointment in
-                            NavigationLink {
-                                AppointmentDetailView(session: session, appointment: appointment, onUpdate: reload)
-                            } label: {
-                                appointmentRow(appointment)
+            VStack(spacing: 0) {
+                CabinetSiteHeader()
+                if section == .schedule {
+                    GeometryReader { proxy in
+                        ScrollView {
+                            VStack(spacing: 14) {
+                                overview(workday)
+                                schedule(workday, dateKey: dateKey, timelineHeight: max(390, proxy.size.height - 206))
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 16)
                         }
-                    } else if failure?.key != dateKey {
-                        ProgressView("Загружаем расписание…")
+                        .refreshable { await load(dateKey) }
                     }
+                } else {
+                    sectionContent(overview(workday))
                 }
             }
-            .navigationTitle("Расписание")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Новая запись", systemImage: "plus") { sheet = .create }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Кабинет", systemImage: "person.crop.circle") {
-                        Button("Заблокировать", systemImage: "lock") { session.lock() }
-                        Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            confirmsSignOut = true
-                        }
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
+            .background(SrezStyle.canvas.ignoresSafeArea())
             .confirmationDialog("Выйти из кабинета?", isPresented: $confirmsSignOut) {
                 Button("Выйти", role: .destructive) { session.signOut() }
             }
@@ -124,7 +60,7 @@ struct ScheduleView: View {
                 Text(session.message ?? "")
             }
             .task(id: dateKey) { await load(dateKey) }
-            .refreshable { await load(dateKey) }
+            .task { await loadSummary() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 recentDays.keepOnly(dateKey)
             }
@@ -150,31 +86,128 @@ struct ScheduleView: View {
         }
     }
 
-    private func dayButton(_ offset: Int, label: String, icon: String) -> some View {
-        Button {
-            if let date = SalonDate.calendar.date(byAdding: .day, value: offset, to: selectedDate) {
-                selectedDate = date
-            }
-        } label: {
-            Image(systemName: icon)
-                .frame(minWidth: 44, minHeight: 44)
+    @ViewBuilder
+    private func sectionContent(_ overview: CabinetOverview) -> some View {
+        switch section {
+        case .schedule: EmptyView()
+        case .clients:
+            ClientsView(session: session, overview: overview, onCount: { clientCount = $0 })
+        case .broadcast: BroadcastView(session: session, cabinetOverview: overview)
+        case .reviews: ReviewsView(session: session, cabinetOverview: overview)
+        case .statistics: TrafficReportView(session: session, cabinetOverview: overview)
+        case .expenses: ExpenseReportView(session: session, cabinetOverview: overview)
+        case .status: BotStatusView(session: session, cabinetOverview: overview)
         }
-        .accessibilityLabel(label)
     }
 
-    private func appointmentRow(_ appointment: Appointment) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(appointment.time)
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.tint)
-            Text(appointment.clientName)
-                .font(.headline)
-            Text(appointment.serviceNames)
-            Text(appointment.statusName)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    private func overview(_ workday: Workday?) -> CabinetOverview {
+        let dashboard = CabinetDashboard(workday: workday, pending: pendingCount, clients: clientCount, lock: session.lock,
+                         logOut: { confirmsSignOut = true }, refresh: {
+            reload()
+            Task { await loadSummary() }
+        }, create: {
+            section = .schedule
+            sheet = .create
+        })
+        return CabinetOverview(dashboard: dashboard, section: $section, clientCount: clientCount)
+    }
+
+    private func schedule(_ workday: Workday?, dateKey: String, timelineHeight: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            CabinetDayStrip(selected: $selectedDate)
+            HStack(spacing: 6) {
+                Button("Сегодня", systemImage: "arrow.counterclockwise") { selectedDate = Date() }
+                    .disabled(SalonDate.calendar.isDateInToday(selectedDate))
+                Button("Календарь", systemImage: "calendar") { sheet = .month }
+                    .accessibilityLabel("Открыть календарь на месяц")
+                Button {
+                    if workday != nil {
+                        sheet = .schedule
+                    } else {
+                        reload()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock").foregroundStyle(SrezStyle.accent)
+                        Text(workday.map { day in
+                            day.schedule.isWorking ? "\(day.schedule.startTime)–\(day.schedule.endTime)" : "Выходной"
+                        } ?? "Загрузка…")
+                        Spacer(minLength: 0)
+                        if let workday {
+                            Text(workday.schedule.isWorking ? "РАБ." : "ВЫХ.")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(workday.schedule.isWorking ? SrezStyle.positive : SrezStyle.danger)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .accessibilityLabel("Настроить часы работы на этот день")
+            }
+            .buttonStyle(SrezButtonStyle())
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    primaryStatuses
+                    status("Отменена", color: SrezStyle.danger)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) { primaryStatuses }
+                    status("Отменена", color: SrezStyle.danger)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let failure, failure.key == dateKey {
+                HStack {
+                    Label(failure.message, systemImage: "exclamationmark.circle")
+                        .font(.footnote).foregroundStyle(SrezStyle.danger)
+                    Spacer()
+                    Button("Повторить", action: reload).buttonStyle(SrezButtonStyle())
+                }
+                .padding(8)
+                .srezPanel(border: SrezStyle.danger)
+            }
+
+            if let workday {
+                DayTimelineView(session: session, date: selectedDate, workday: workday, embedded: true, onUpdate: acceptTimelineDay)
+                    .id(dateKey)
+                    .frame(height: timelineHeight)
+                    .srezPanel(fill: SrezStyle.canvas, lineWidth: 2)
+                    .clipShape(.rect(cornerRadius: 16))
+            } else if failure?.key != dateKey {
+                ProgressView("Загружаем расписание…")
+                    .frame(maxWidth: .infinity, minHeight: 130)
+                    .srezPanel(fill: SrezStyle.canvas, lineWidth: 2)
+            }
         }
-        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var primaryStatuses: some View {
+        status("Ожидает", color: .orange)
+        status("Подтверждена", color: .cyan)
+        status("Завершена", color: SrezStyle.positive)
+    }
+
+    private func status(_ title: String, color: Color) -> some View {
+        Label {
+            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).lineLimit(1)
+        } icon: {
+            Circle().fill(color).frame(width: 6, height: 6)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .srezPanel(radius: 12, border: SrezStyle.oliveBorder.opacity(0.6))
+    }
+
+    private func loadSummary() async {
+        async let pending = try? session.authenticated { api, token in try await api.appointmentDigest(token: token).pending }
+        async let clients = try? session.authenticated { api, token in try await api.clients(token: token).count }
+        let counts = await (pending, clients)
+        guard !Task.isCancelled else { return }
+        pendingCount = counts.0 ?? pendingCount
+        clientCount = counts.1 ?? clientCount
     }
 
     private func load(_ key: String) async {

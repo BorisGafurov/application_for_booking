@@ -3,60 +3,105 @@ import SwiftUI
 @main
 struct SrezMasterApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("srezAppearance") private var appearance = "system"
     @State private var session = MasterSession()
+    @State private var startupFinished = false
+
+    private var showStartup: Bool { !startupFinished && !reduceMotion }
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                switch session.state {
-                case .opening:
-                    ProgressView("Открываем кабинет…")
-                case .signedOut:
-                    SignInView(session: session)
-                case .locked:
-                    lockedView
-                case .signedIn:
-                    TabView {
-                        Tab("Расписание", systemImage: "calendar") {
-                            ScheduleView(session: session)
-                        }
-                        Tab("Клиенты", systemImage: "person.2") {
-                            ClientsView(session: session)
-                        }
-                        Tab("Ещё", systemImage: "ellipsis.circle") {
-                            MasterMoreView(session: session)
-                        }
+            ZStack {
+                SrezStyle.canvas.ignoresSafeArea()
+                Group {
+                    switch session.state {
+                    case .opening:
+                        ProgressView("Открываем кабинет…")
+                    case .signedOut:
+                        SignInView(session: session)
+                    case .locked:
+                        lockedView
+                    case .signedIn:
+                        ScheduleView(session: session)
                     }
                 }
-            }
-            .overlay {
+                .accessibilityHidden(showStartup)
                 if session.state == .signedIn && scenePhase != .active {
-                    Rectangle()
-                        .fill(.background)
-                        .ignoresSafeArea()
-                        .accessibilityHidden(true)
+                    Rectangle().fill(SrezStyle.canvas).ignoresSafeArea().accessibilityHidden(true)
+                }
+                if showStartup {
+                    SrezStartup { startupFinished = true }
+                        .zIndex(1)
                 }
             }
-            .task {
-                if session.state == .opening { await session.unlock() }
+            .foregroundStyle(SrezStyle.ink)
+            .tint(SrezStyle.accent)
+            .preferredColorScheme(colorScheme)
+            .task(id: showStartup) {
+                if !showStartup && session.state == .opening { await session.unlock() }
             }
         }
     }
 
     private var lockedView: some View {
-        ContentUnavailableView {
-            Label("Кабинет заблокирован", systemImage: "lock")
-        } description: {
-            Text(session.message ?? "Используйте Face ID, Touch ID или код-пароль iPhone.")
-        } actions: {
-            Button("Открыть кабинет") {
-                Task { await session.unlock() }
+        VStack(spacing: 0) {
+            CabinetSiteHeader()
+            Spacer()
+            VStack(spacing: 14) {
+                BrandAuthTitle("Кабинет заблокирован", icon: "lock.shield",
+                               subtitle: session.message ?? "Используйте Face ID, Touch ID или код-пароль iPhone.")
+                Button("Открыть кабинет") { Task { await session.unlock() } }
+                    .buttonStyle(SrezButtonStyle(primary: true))
+                Button("Выйти из аккаунта", role: .destructive) { session.signOut() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SrezStyle.danger)
             }
-            .buttonStyle(.borderedProminent)
-            Button("Выйти из аккаунта", role: .destructive) {
-                session.signOut()
-            }
+            .frame(maxWidth: 420)
+            .padding(20)
+            .srezPanel(fill: SrezStyle.card, border: SrezStyle.oliveBorder.opacity(0.6), lineWidth: 2)
+            .padding(.horizontal, 16)
+            Spacer()
         }
+    }
+}
+
+private struct BrandAuthTitle: View {
+    let title: String
+    let icon: String
+    let subtitle: String
+
+    init(_ title: String, icon: String, subtitle: String) {
+        self.title = title
+        self.icon = icon
+        self.subtitle = subtitle
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(SrezStyle.accent)
+                .frame(width: 44, height: 44)
+                .srezPanel(radius: 16, fill: SrezStyle.accent.opacity(0.15),
+                           border: SrezStyle.accent.opacity(0.5), lineWidth: 2)
+            Text(title.uppercased())
+                .font(.system(size: 18, weight: .heavy)).tracking(-0.3)
+            Text(subtitle)
+                .font(.system(size: 11))
+                .foregroundStyle(SrezStyle.ink.opacity(0.6))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -77,54 +122,75 @@ private struct SignInView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Телефон или логин", text: $login)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focusedField, equals: .login)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .password }
-                    SecureField("Пароль", text: $password)
-                        .textContentType(.password)
-                        .focused($focusedField, equals: .password)
-                        .submitLabel(.go)
-                        .onSubmit(signIn)
-                } header: {
-                    Text("Вход для мастера")
-                }
-                .disabled(session.isSigningIn)
-
-                Section {
-                    Toggle("Запомнить вход", isOn: $remember)
-                        .disabled(session.isSigningIn)
-                } footer: {
-                    Text("Сохранённую сессию можно открыть через Face ID, Touch ID или код-пароль iPhone.")
-                }
-
-                Section {
-                    Button(action: signIn) {
-                        if session.isSigningIn {
-                            ProgressView("Входим…")
-                        } else {
-                            Text("Войти")
-                                .fontWeight(.semibold)
+        VStack(spacing: 0) {
+            CabinetSiteHeader()
+            GeometryReader { proxy in
+              ScrollView {
+                VStack(spacing: 16) {
+                    Label("SREZ ID", systemImage: "lock")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SrezStyle.olive)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    BrandAuthTitle("Личный кабинет", icon: "key", subtitle: "Вход для мастера")
+                    VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            fieldLabel("Телефон или логин")
+                            TextField("+7 (999) 000-00-00 или логин", text: $login)
+                                .accessibilityLabel("Телефон или логин")
+                                .textContentType(.username)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .focused($focusedField, equals: .login)
+                                .submitLabel(.next)
+                                .onSubmit { focusedField = .password }
+                                .srezField()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            fieldLabel("Пароль")
+                            SecureField("Пароль", text: $password)
+                                .textContentType(.password)
+                                .focused($focusedField, equals: .password)
+                                .submitLabel(.go)
+                                .onSubmit(signIn)
+                                .srezField()
+                        }
+                        Toggle("Запомнить вход", isOn: $remember)
+                            .font(.system(size: 12, weight: .semibold))
+                        if let message = session.message {
+                            Label(message, systemImage: "exclamationmark.circle")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(SrezStyle.danger)
                         }
                     }
+                    .disabled(session.isSigningIn)
+
+                    Button(action: signIn) {
+                        Group {
+                            if session.isSigningIn { ProgressView().tint(.white) }
+                            else { Label("Войти", systemImage: "arrow.right") }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                    }
+                    .buttonStyle(SrezButtonStyle(primary: true))
                     .disabled(!canSignIn)
                 }
-
-                if let message = session.message {
-                    Section {
-                        Label(message, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.red)
-                    }
-                }
+                .padding(20)
+                .frame(maxWidth: 420)
+                .srezPanel(radius: 24, fill: SrezStyle.card, border: SrezStyle.accent.opacity(0.5), lineWidth: 2)
+                .shadow(color: SrezStyle.oliveBorder.opacity(0.20), radius: 12, y: 4)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 32)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+              }
+              .scrollDismissesKeyboard(.interactively)
             }
-            .navigationTitle("Кабинет «Срез»")
         }
+    }
+
+    private func fieldLabel(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(SrezStyle.ink.opacity(0.7))
     }
 
     private func signIn() {

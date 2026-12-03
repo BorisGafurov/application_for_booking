@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct TrafficReportView: View {
     let session: MasterSession
+    let cabinetOverview: CabinetOverview
 
     @State private var days = 30
     @State private var report: TrafficReport?
@@ -13,72 +14,118 @@ struct TrafficReportView: View {
     @State private var showingSourceEditor = false
 
     var body: some View {
-        List {
-            Picker("Период", selection: $days) {
-                ForEach([7, 30, 90], id: \.self) { value in Text("\(value) дней").tag(value) }
-            }
-            .pickerStyle(.segmented)
-            if let report, report.periodDays == days {
-                Section("Переходы и записи") {
-                    LabeledContent("Переходы", value: report.summary.totalVisits.formatted())
-                    LabeledContent("Уникальные посетители", value: report.summary.uniqueVisitors.formatted())
-                    LabeledContent("Начали запись", value: report.summary.bookStarts.formatted())
-                    LabeledContent("Завершили запись", value: report.summary.bookSuccesses.formatted())
-                    LabeledContent("Конверсия", value: ReportFormat.percent(report.summary.conversionRate))
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                cabinetOverview
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("АНАЛИТИКА ТРАФИКА И ЗАМАСКИРОВАННЫЕ ССЫЛКИ", systemImage: "chart.bar.xaxis")
+                        .font(.system(size: 17, weight: .heavy))
+                    HStack(spacing: 5) {
+                        ForEach([7, 30, 90], id: \.self) { value in
+                            Button("\(value) дней") { days = value }
+                                .buttonStyle(SrezButtonStyle(primary: days == value))
+                                .accessibilityAddTraits(days == value ? .isSelected : [])
+                        }
+                        Spacer(minLength: 0)
+                        Button("Обновить данные", systemImage: "arrow.clockwise", action: reload)
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(SrezButtonStyle())
+                            .disabled(loading)
+                    }
                 }
-                if !report.dailyTrend.isEmpty {
-                    Section("Динамика по дням") {
-                        Chart(report.dailyTrend) { point in
-                            if let date = SalonDate.date(point.day) {
-                                LineMark(x: .value("День", date), y: .value("Количество", point.visits))
-                                    .foregroundStyle(by: .value("Показатель", "Переходы"))
-                                LineMark(x: .value("День", date), y: .value("Количество", point.bookings))
-                                    .foregroundStyle(by: .value("Показатель", "Записи"))
+                .padding(14)
+                .srezPanel(lineWidth: 2)
+                if let failure {
+                    HStack {
+                        Text(failure).foregroundStyle(SrezStyle.danger)
+                        Button("Повторить", action: reload).buttonStyle(SrezButtonStyle())
+                    }
+                    .font(.footnote)
+                    .padding(12)
+                    .srezPanel(border: SrezStyle.danger)
+                }
+                if let report, report.periodDays == days {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        metric("Переходы", report.summary.totalVisits.formatted(), icon: "cursorarrow.click")
+                        metric("Уникальные посетители", report.summary.uniqueVisitors.formatted(), icon: "person.2")
+                        metric("Начали запись", report.summary.bookStarts.formatted(), icon: "calendar")
+                        metric("Завершили запись", report.summary.bookSuccesses.formatted(), icon: "checkmark.circle")
+                        metric("Конверсия", ReportFormat.percent(report.summary.conversionRate), icon: "chart.line.uptrend.xyaxis")
+                    }
+                    if !report.dailyTrend.isEmpty {
+                        SrezReportCard("Динамика по дням", icon: "chart.xyaxis.line") {
+                            Chart(report.dailyTrend) { point in
+                                if let date = SalonDate.date(point.day) {
+                                    LineMark(x: .value("День", date), y: .value("Количество", point.visits))
+                                        .foregroundStyle(by: .value("Показатель", "Переходы"))
+                                    LineMark(x: .value("День", date), y: .value("Количество", point.bookings))
+                                        .foregroundStyle(by: .value("Показатель", "Записи"))
+                                }
+                            }
+                            .environment(\.timeZone, SalonDate.timeZone)
+                            .chartForegroundStyleScale(["Переходы": SrezStyle.accent, "Записи": SrezStyle.positive])
+                            .frame(height: 186)
+                        }
+                    }
+                    if !report.devices.isEmpty {
+                        SrezReportCard("Устройства", icon: "iphone") {
+                            ForEach(report.devices) { device in
+                                LabeledContent(device.device, value: device.count.formatted())
                             }
                         }
-                        .environment(\.timeZone, SalonDate.timeZone)
-                        .frame(minHeight: 180)
                     }
                 }
-                if !report.devices.isEmpty {
-                    Section("Устройства") {
-                        ForEach(report.devices) { device in
-                            LabeledContent(device.device, value: device.count.formatted())
-                        }
+                SrezReportCard("Источники", icon: "link") {
+                    Button {
+                        showingSourceEditor = true
+                    } label: {
+                        Label("Новая ссылка", systemImage: "plus").frame(maxWidth: .infinity)
                     }
-                }
-                Section("Источники") {
-                    if report.sources.isEmpty { Text("Источников пока нет").foregroundStyle(.secondary) }
-                    ForEach(report.sources) { source in
-                        NavigationLink {
-                            TrafficSourceView(session: session, source: source, onDelete: reload)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(source.title).font(.headline)
-                                Text("\(source.visits) переходов · \(source.bookings) записей")
-                                    .font(.footnote).foregroundStyle(.secondary)
+                    .buttonStyle(SrezButtonStyle(primary: true))
+                    if let report, report.periodDays == days {
+                        if report.sources.isEmpty { Text("Источников пока нет").foregroundStyle(.secondary) }
+                        ForEach(report.sources) { source in
+                            NavigationLink {
+                                TrafficSourceView(session: session, source: source, onDelete: reload)
+                                    .toolbar(.visible, for: .navigationBar)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(source.title).font(.headline)
+                                        Text("\(source.visits) переходов · \(source.bookings) записей")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(SrezStyle.olive)
+                                }
+                                .padding(10)
+                                .srezPanel(radius: 12, fill: SrezStyle.raised)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
+                if loading { ProgressView("Загружаем статистику…") }
             }
-            if loading { ProgressView("Загружаем статистику…") }
-            if let failure {
-                Section {
-                    Text(failure).foregroundStyle(.secondary)
-                    Button("Повторить", action: reload)
-                }
-            }
-        }
-        .navigationTitle("Статистика")
-        .toolbar {
-            Button("Новая ссылка", systemImage: "plus") { showingSourceEditor = true }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 16)
         }
         .task(id: days) { await load(days) }
         .refreshable { await load(days) }
         .sheet(isPresented: $showingSourceEditor) {
             TrafficSourceEditor(session: session, onSave: reload)
         }
+    }
+
+    private func metric(_ label: String, _ value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(label.uppercased(), systemImage: icon)
+                .font(.system(size: 10, weight: .bold)).foregroundStyle(SrezStyle.olive)
+            Text(value).font(.system(size: 22, weight: .black).monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .srezPanel(lineWidth: 2)
     }
 
     private func reload() {

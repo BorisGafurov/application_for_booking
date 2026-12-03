@@ -5,6 +5,8 @@ struct DayTimelineView: View {
     let session: MasterSession
     let date: Date
     let onUpdate: (Workday) -> Void
+    private let initialDay: Workday
+    private let embedded: Bool
 
     @State private var workday: Workday
     @State private var newSlot: NewSlot?
@@ -20,10 +22,12 @@ struct DayTimelineView: View {
         var id: String { time }
     }
 
-    init(session: MasterSession, date: Date, workday: Workday, onUpdate: @escaping (Workday) -> Void) {
+    init(session: MasterSession, date: Date, workday: Workday, embedded: Bool = false, onUpdate: @escaping (Workday) -> Void) {
         self.session = session
         self.date = date
         self.onUpdate = onUpdate
+        initialDay = workday
+        self.embedded = embedded
         _workday = State(initialValue: workday)
     }
 
@@ -32,22 +36,27 @@ struct DayTimelineView: View {
         GeometryReader { frame in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Удерживайте значок на карточке, чтобы перенести запись с шагом 15 минут.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if !embedded {
+                        Text("Удерживайте значок на карточке, чтобы перенести запись с шагом 15 минут.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if moving { ProgressView("Переносим запись…") }
                     if let error {
                         Text(error).foregroundStyle(.red)
                         Button("Обновить данные") { Task { await reload() } }
                     }
-                    timeGrid(layout, width: max(1, frame.size.width - 32))
+                    timeGrid(layout, width: max(1, frame.size.width - (embedded ? 12 : 32)))
                 }
-                .padding()
+                .padding(embedded ? 6 : 16)
             }
             .refreshable { await reload() }
         }
         .navigationTitle("Временная сетка")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: initialDay) { _, updated in
+            if workday != updated { workday = updated }
+        }
         .sheet(item: $newSlot) { slot in
             AppointmentEditor(session: session, day: date, startTime: slot.time) { _ in
                 refreshAfterEdit()
@@ -172,10 +181,10 @@ private struct TimelineCard: View {
 
     private var color: Color {
         switch slot.appointment.status {
-        case "cancelled": .secondary
-        case "completed": .green
+        case "cancelled": SrezStyle.danger
+        case "completed": SrezStyle.positive
         case "pending": .orange
-        default: .accentColor
+        default: .cyan
         }
     }
 
@@ -183,6 +192,7 @@ private struct TimelineCard: View {
         HStack(spacing: 0) {
             NavigationLink {
                 AppointmentDetailView(session: session, appointment: slot.appointment, onUpdate: onUpdate)
+                    .toolbar(.visible, for: .navigationBar)
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(DayTimeline.label(target ?? slot.start)).font(.caption2.monospacedDigit().weight(.semibold))
@@ -207,9 +217,13 @@ private struct TimelineCard: View {
                         .accessibilityHidden(true)
                 }
         }
-        .foregroundStyle(.primary)
-        .background(.background)
-        .backgroundStyle(color.opacity(0.15))
+        .foregroundStyle(SrezStyle.ink)
+        .background {
+            Color.clear
+                .background(SrezStyle.card)
+                .overlay { LinearGradient(colors: [color.opacity(0.22), color.opacity(0.05)],
+                                          startPoint: .leading, endPoint: .trailing) }
+        }
         .overlay(alignment: .leading) {
             Rectangle().fill(color).frame(width: 2).allowsHitTesting(false)
         }

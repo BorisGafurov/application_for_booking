@@ -128,10 +128,10 @@ struct AppointmentEditor: View {
             }
         }
         .sheet(isPresented: $showsClientPicker) {
-            ClientsView(session: session, search: phone.isEmpty ? name : phone) { client in
+            ClientsView(session: session, search: phone.isEmpty ? name : phone, onSelect: { client in
                 name = client.name
                 phone = client.phone
-            }
+            })
         }
         .interactiveDismissDisabled(saving)
     }
