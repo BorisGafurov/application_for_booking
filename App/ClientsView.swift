@@ -97,7 +97,7 @@ struct ClientsView: View {
                             } label: {
                                 row(client)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SrezPressStyle())
                         } else {
                             NavigationLink {
                                 ClientDetailView(session: session, client: client, onChange: applyChange)
@@ -105,7 +105,7 @@ struct ClientsView: View {
                             } label: {
                                 row(client)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SrezPressStyle())
                         }
                     }
                 }

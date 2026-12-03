@@ -5,8 +5,14 @@ struct SrezMasterApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("srezAppearance") private var appearance = "system"
+    @UIApplicationDelegateAdaptor(MasterPush.self) private var push
     @State private var session = MasterSession()
     @State private var startupFinished = false
+
+    private struct PushState: Equatable {
+        let session: MasterSession.State
+        let active: Bool
+    }
 
     private var showStartup: Bool { !startupFinished && !reduceMotion }
 
@@ -31,7 +37,7 @@ struct SrezMasterApp: App {
                     case .locked:
                         lockedView
                     case .signedIn:
-                        ScheduleView(session: session)
+                        ScheduleView(session: session, push: push)
                     }
                 }
                 .accessibilityHidden(showStartup)
@@ -44,10 +50,14 @@ struct SrezMasterApp: App {
                 }
             }
             .foregroundStyle(SrezStyle.ink)
+            .scrollIndicators(.hidden)
             .tint(SrezStyle.accent)
             .preferredColorScheme(colorScheme)
             .task(id: showStartup) {
                 if !showStartup && session.state == .opening { await session.unlock() }
+            }
+            .task(id: PushState(session: session.state, active: scenePhase == .active)) {
+                await push.refresh(session: session, active: scenePhase == .active)
             }
         }
     }
@@ -62,7 +72,7 @@ struct SrezMasterApp: App {
                 Button("Открыть кабинет") { Task { await session.unlock() } }
                     .buttonStyle(SrezButtonStyle(primary: true))
                 Button("Выйти из аккаунта", role: .destructive) { session.signOut() }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SrezPressStyle())
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(SrezStyle.danger)
             }

@@ -139,7 +139,7 @@ struct MonthCalendarView: View {
                        border: highlighted ? SrezStyle.accent : dayColor.opacity(0.4),
                        lineWidth: highlighted ? 2 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SrezPressStyle())
         .accessibilityLabel(date.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).day().month()))
         .accessibilityValue(accessibilityValue(working: working, count: count))
         .accessibilityAddTraits(highlighted ? .isSelected : [])

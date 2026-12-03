@@ -43,6 +43,12 @@ struct CRMAPI: Sendable {
         let ok: Bool
     }
 
+    private struct PushDevice: Encodable {
+        let installationId: String
+        var deviceToken: String? = nil
+        var environment: String? = nil
+    }
+
     private struct ExpenseResult: Decodable {
         let ok: Bool
         let expense: ExpenseRecord
@@ -234,6 +240,19 @@ struct CRMAPI: Sendable {
         guard result.ok else { throw CRMError.invalidResponse }
     }
 
+    func registerPushDevice(_ id: String, deviceToken: String, environment: String, token: String) async throws {
+        let result: OK = try await write(path: "api/crm/master-push", method: "POST",
+                                         body: PushDevice(installationId: id, deviceToken: deviceToken, environment: environment),
+                                         token: token)
+        guard result.ok else { throw CRMError.invalidResponse }
+    }
+
+    func removePushDevice(_ id: String) async throws {
+        let result: OK = try await write(path: "api/crm/master-push", method: "DELETE", body: PushDevice(installationId: id),
+                                         token: nil)
+        guard result.ok else { throw CRMError.invalidResponse }
+    }
+
     func expenseReport(month: String, token: String) async throws -> ExpenseReport {
         let report: ExpenseReport = try await send(request(
             path: "api/crm/expenses", query: [.init(name: "month", value: month)], token: token
@@ -278,7 +297,7 @@ struct CRMAPI: Sendable {
     }
 
     private func write<Request: Encodable, Response: Decodable>(
-        path: String, method: String, query: [URLQueryItem] = [], body: Request, token: String,
+        path: String, method: String, query: [URLQueryItem] = [], body: Request, token: String?,
         using alternateSession: URLSession? = nil
     ) async throws -> Response {
         var request = request(path: path, query: query, token: token)

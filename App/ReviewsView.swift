@@ -41,7 +41,7 @@ struct ReviewsView: View {
                     } label: {
                         reviewCard(review)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SrezPressStyle())
                 }
                 if let error {
                     HStack {

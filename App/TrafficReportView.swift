@@ -101,7 +101,7 @@ struct TrafficReportView: View {
                                 .padding(10)
                                 .srezPanel(radius: 12, fill: SrezStyle.raised)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SrezPressStyle())
                         }
                     }
                 }

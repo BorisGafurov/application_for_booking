@@ -3,6 +3,7 @@ import UIKit
 
 struct ScheduleView: View {
     let session: MasterSession
+    let push: MasterPush
     @State private var selectedDate = Date()
     @State private var section: CabinetSection = .schedule
     @State private var pendingCount: Int?
@@ -14,7 +15,7 @@ struct ScheduleView: View {
     @State private var sheet: Sheet?
 
     private enum Sheet: String, Identifiable {
-        case month, create, schedule
+        case month, create, schedule, notifications
         var id: Self { self }
     }
 
@@ -29,7 +30,7 @@ struct ScheduleView: View {
 
         NavigationStack {
             VStack(spacing: 0) {
-                CabinetSiteHeader()
+                CabinetSiteHeader(notificationAction: push.available ? { sheet = .notifications } : nil)
                 if section == .schedule {
                     GeometryReader { proxy in
                         ScrollView {
@@ -66,6 +67,8 @@ struct ScheduleView: View {
             }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
+                case .notifications:
+                    MasterPushSettings(push: push, session: session)
                 case .month:
                     MonthCalendarView(session: session, selected: selectedDate) { selectedDate = $0 }
                 case .create:

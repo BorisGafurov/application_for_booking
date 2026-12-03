@@ -47,5 +47,6 @@ xcrun swiftc -swift-version 6 \
 ## Документация
 
 - [Этапы переноса](docs/migration.md)
+- [Уведомления кабинета на iPhone](docs/notifications.md)
 - [Проверка ресурсоёмкости и плавности](docs/performance.md)
 - [README сайта](docs/reference/README.md) и [документация по безопасности](docs/reference/SECURITY.md) скопированы из проекта сайта. Относительные ссылки на исходники относятся к репозиторию [CRM_site_for_bots](https://github.com/BorisGafurov/CRM_site_for_bots). Локальная рабочая памятка сайта сохранена в `docs/reference/AGENTS.local.md` и исключена из Git.

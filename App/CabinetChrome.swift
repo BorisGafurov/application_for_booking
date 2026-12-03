@@ -24,11 +24,12 @@ enum CabinetSection: String, CaseIterable, Identifiable {
 }
 
 struct CabinetSiteHeader: View {
+    var notificationAction: (() -> Void)?
     @AppStorage("srezAppearance") private var appearance = "system"
 
     var body: some View {
         HStack(spacing: 8) {
-            Image("BrandEmblem").resizable().scaledToFit().frame(width: 38, height: 38)
+            SrezBrandLogo()
             Text("СРЕЗ").font(.system(size: 16, weight: .heavy)).tracking(0.4)
                 .foregroundStyle(SrezStyle.headerInk)
             Spacer()
@@ -36,13 +37,17 @@ struct CabinetSiteHeader: View {
                 Button("Как в системе", systemImage: "circle.lefthalf.filled") { appearance = "system" }
                 Button("Светлая", systemImage: "sun.max") { appearance = "light" }
                 Button("Тёмная", systemImage: "moon") { appearance = "dark" }
+                if let notificationAction {
+                    Divider()
+                    Button("Уведомления", systemImage: "bell", action: notificationAction)
+                }
             } label: {
                 Image(systemName: appearance == "light" ? "sun.max" : appearance == "dark" ? "moon" : "circle.lefthalf.filled")
                     .foregroundStyle(SrezStyle.accent)
                     .frame(width: 32, height: 32)
                     .srezPanel(radius: 10, lineWidth: 2)
             }
-            .accessibilityLabel("Тема оформления")
+            .accessibilityLabel(notificationAction == nil ? "Тема оформления" : "Настройки кабинета")
 
             Link(destination: URL(string: "https://srezforma.ru")!) {
                 Label("На главную", systemImage: "arrow.left")
@@ -206,7 +211,7 @@ struct CabinetTabs: View {
                                 .srezPanel(radius: 12, fill: active ? SrezStyle.accent : SrezStyle.card,
                                            border: active ? SrezStyle.canvas : SrezStyle.border, lineWidth: 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SrezPressStyle())
                         .id(section)
                         .accessibilityAddTraits(active ? .isSelected : [])
                     }
@@ -303,7 +308,7 @@ struct CabinetDayStrip: View {
             .srezPanel(radius: 12, fill: active ? SrezStyle.accent.opacity(0.11) : SrezStyle.card.opacity(0.6),
                        border: active ? SrezStyle.accent : SrezStyle.border.opacity(0.8), lineWidth: 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SrezPressStyle())
         .padding(.vertical, 4)
         .accessibilityAddTraits(active ? .isSelected : [])
     }

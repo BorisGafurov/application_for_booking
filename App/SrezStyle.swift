@@ -41,6 +41,10 @@ extension View {
             }
     }
 
+    fileprivate func srezPressFeedback(_ pressed: Bool) -> some View {
+        modifier(SrezPressFeedback(pressed: pressed))
+    }
+
     func srezField() -> some View {
         font(.system(size: 14, weight: .medium))
             .padding(.horizontal, 12)
@@ -62,7 +66,31 @@ struct SrezButtonStyle: ButtonStyle {
             .frame(minHeight: 36)
             .srezPanel(radius: 12, fill: primary ? SrezStyle.action : SrezStyle.card,
                        border: primary ? SrezStyle.action : SrezStyle.border)
-            .opacity(enabled ? (configuration.isPressed ? 0.76 : 1) : 0.55)
+            .opacity(enabled ? 1 : 0.55)
+            .srezPressFeedback(configuration.isPressed)
+    }
+}
+
+struct SrezPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.srezPressFeedback(configuration.isPressed)
+    }
+}
+
+private struct SrezPressFeedback: ViewModifier {
+    let pressed: Bool
+
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var active: Bool { enabled && pressed }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(active && !reduceMotion ? 0.97 : 1)
+            .opacity(active ? 0.75 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: active ? 0.09 : 0.18), value: active)
+            .sensoryFeedback(.impact(weight: .light), trigger: active) { _, active in active }
     }
 }
 

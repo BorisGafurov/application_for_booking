@@ -50,6 +50,7 @@ struct DayTimelineView: View {
                 }
                 .padding(embedded ? 6 : 16)
             }
+            .scrollIndicators(.hidden)
             .refreshable { await reload() }
         }
         .navigationTitle("Временная сетка")
@@ -108,7 +109,7 @@ struct DayTimelineView: View {
                 } label: {
                     Color.clear.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SrezPressStyle())
                 .frame(width: timelineWidth, height: 30 * pointsPerMinute)
                 .offset(x: gutter, y: position(minute, in: layout))
                 .accessibilityLabel("Записать на \(DayTimeline.label(minute))")
@@ -203,7 +204,7 @@ private struct TimelineCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SrezPressStyle())
             .accessibilityLabel("\(slot.appointment.time), \(slot.appointment.clientName), \(slot.appointment.statusName)")
 
             TimelineMoveHandle(id: slot.id.queryValue, enabled: !moving, onChange: updateTarget, onEnd: finishDrag)
