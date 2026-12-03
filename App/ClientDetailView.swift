@@ -23,37 +23,41 @@ struct ClientDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section("Клиент") {
-                if let url = ContactURL.phone(client.phone) {
-                    Link(destination: url) { Label(client.phone, systemImage: "phone") }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SrezReportCard("Клиент", icon: "person") {
+                    if let url = ContactURL.phone(client.phone) {
+                        Link(destination: url) { Label(client.phone, systemImage: "phone") }
+                    }
+                    LabeledContent("Канал", value: Appointment.platformName(client.platform))
                 }
-                LabeledContent("Канал", value: Appointment.platformName(client.platform))
+                SrezReportCard("Визиты и бонусы", icon: "sparkles") {
+                    LabeledContent("Завершено визитов", value: client.totalVisits?.formatted() ?? "—")
+                    LabeledContent("Последний визит", value: lastVisit)
+                    LabeledContent("Бонусный баланс", value: client.bonusBalance?.formatted(.currency(code: "RUB")) ?? "—")
+                }
+                SrezReportCard("Мессенджеры и соцсети", icon: "bubble.left.and.bubble.right") {
+                    contact("ВКонтакте", value: client.vkProfile, url: ContactURL.web(client.vkProfile))
+                    contact("Telegram", value: client.telegramProfile, url: client.username.isEmpty
+                            ? nil : ContactURL.profile(client.username, host: "t.me"))
+                    contact("MAX ID", value: client.maxUserId ?? "", url: nil)
+                    contact("Instagram", value: client.socialInstagram,
+                            url: client.socialInstagram.contains("://") ? ContactURL.web(client.socialInstagram)
+                                : ContactURL.profile(client.socialInstagram, host: "instagram.com"))
+                }
+                if !client.comment.isEmpty {
+                    SrezReportCard("Комментарий", icon: "text.bubble") { Text(client.comment) }
+                }
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(SrezStyle.danger)
+                        .padding(10).srezPanel(border: SrezStyle.danger)
+                }
+                Button("Удалить клиента", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                    .buttonStyle(SrezButtonStyle())
             }
-            Section("Визиты и бонусы") {
-                LabeledContent("Завершено визитов", value: client.totalVisits?.formatted() ?? "—")
-                LabeledContent("Последний визит", value: lastVisit)
-                LabeledContent("Бонусный баланс", value: client.bonusBalance?.formatted(.currency(code: "RUB")) ?? "—")
-            }
-            Section("Мессенджеры и соцсети") {
-                contact("ВКонтакте", value: client.vkProfile, url: ContactURL.web(client.vkProfile))
-                contact("Telegram", value: client.telegramProfile, url: client.username.isEmpty
-                        ? nil : ContactURL.profile(client.username, host: "t.me"))
-                contact("MAX ID", value: client.maxUserId ?? "", url: nil)
-                contact("Instagram", value: client.socialInstagram,
-                        url: client.socialInstagram.contains("://") ? ContactURL.web(client.socialInstagram)
-                            : ContactURL.profile(client.socialInstagram, host: "instagram.com"))
-            }
-            if !client.comment.isEmpty {
-                Section("Комментарий") { Text(client.comment) }
-            }
-            if let error {
-                Section { Text(error).foregroundStyle(.red) }
-            }
-            Section {
-                Button("Удалить клиента", role: .destructive) { confirmsDelete = true }
-            }
+            .padding(12)
         }
+        .background(SrezStyle.canvas)
         .navigationTitle(client.name)
         .navigationBarTitleDisplayMode(.inline)
         .disabled(deleting)

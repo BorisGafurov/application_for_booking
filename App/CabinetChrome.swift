@@ -230,6 +230,7 @@ struct CabinetTabs: View {
 
 struct CabinetDayStrip: View {
     @Binding var selected: Date
+    @State private var position = ScrollPosition()
 
     private let months = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
     private let weekdays = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
@@ -238,28 +239,24 @@ struct CabinetDayStrip: View {
         HStack(spacing: 4) {
             arrow(-1, "Предыдущий день")
             GeometryReader { geometry in
-                ScrollViewReader { proxy in
-                    let selectedKey = SalonDate.key(selected)
-                    let start = SalonDate.calendar.dateInterval(of: .month, for: selected)?.start ?? selected
-                    let width = max(1, (geometry.size.width - 12) / 3)
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 6) {
-                            ForEach(-14..<45, id: \.self) { offset in
-                                if let day = SalonDate.calendar.date(byAdding: .day, value: offset, to: start) {
-                                    cell(day: day, selected: selectedKey)
-                                        .frame(width: width)
-                                        .id(SalonDate.key(day))
-                                }
+                let selectedKey = SalonDate.key(selected)
+                let start = SalonDate.calendar.dateInterval(of: .month, for: selected)?.start ?? selected
+                let spacing: CGFloat = 6
+                let width = max(1, (geometry.size.width - spacing * 2) / 3)
+                ScrollView(.horizontal) {
+                    HStack(spacing: spacing) {
+                        ForEach(-14..<45, id: \.self) { offset in
+                            if let day = SalonDate.calendar.date(byAdding: .day, value: offset, to: start) {
+                                cell(day: day, selected: selectedKey)
+                                    .frame(width: width)
                             }
                         }
-                        .scrollTargetLayout()
                     }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollIndicators(.hidden)
-                    .defaultScrollAnchor(.leading)
-                    .onAppear { alignSelection(in: proxy) }
-                    .onChange(of: selectedKey) { alignSelection(in: proxy) }
                 }
+                .scrollIndicators(.hidden)
+                .scrollPosition($position)
+                .onChange(of: geometry.size.width, initial: true) { alignSelection(step: width + spacing) }
+                .onChange(of: selectedKey) { alignSelection(step: width + spacing) }
             }
             .frame(height: 74)
             .srezPanel(radius: 12, fill: .clear)
@@ -267,9 +264,10 @@ struct CabinetDayStrip: View {
         }
     }
 
-    private func alignSelection(in proxy: ScrollViewProxy) {
-        let previous = SalonDate.calendar.date(byAdding: .day, value: -1, to: selected) ?? selected
-        proxy.scrollTo(SalonDate.key(previous), anchor: .leading)
+    private func alignSelection(step: CGFloat) {
+        let day = SalonDate.calendar.component(.day, from: selected)
+        let previousIndex = day + 12
+        position.scrollTo(x: CGFloat(previousIndex) * step)
     }
 
     private func arrow(_ shift: Int, _ name: String) -> some View {

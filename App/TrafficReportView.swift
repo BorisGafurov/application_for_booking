@@ -234,35 +234,21 @@ private struct TrafficSourceEditor: View {
     @State private var failure: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Метка", text: $slug)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: slug) { slug = TrafficSourceWrite.normalizeSlug(slug) }
-                    TextField("Название", text: $title).autocorrectionDisabled()
-                    TextField("Описание", text: $description, axis: .vertical)
-                } footer: {
-                    Text("Метка содержит от 2 латинских букв, цифр или символов «-» и «_». Повторная метка обновит существующий источник.")
-                }
-                if let failure {
-                    Section { Text(failure).foregroundStyle(.red) }
-                }
-            }
-            .disabled(saving)
-            .navigationTitle("Новая ссылка")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(saving || slug.count < 2)
-                }
+        SrezEditor(title: "Новая ссылка", icon: "link",
+                   saving: saving, canSave: slug.count >= 2, error: failure, dismiss: { dismiss() }, save: save) {
+            SrezEditorFields(title: "Источник переходов") {
+                TextField("Метка", text: $slug)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: slug) { slug = TrafficSourceWrite.normalizeSlug(slug) }
+                    .srezField()
+                Text("Метка содержит от 2 латинских букв, цифр или символов «-» и «_». Повторная метка обновит существующий источник.")
+                    .font(.caption).foregroundStyle(.secondary)
+                TextField("Название", text: $title).autocorrectionDisabled().srezField()
+                TextField("Описание", text: $description, axis: .vertical)
+                    .lineLimit(2...5).padding(.vertical, 8).srezField()
             }
         }
-        .interactiveDismissDisabled(saving)
     }
 
     private func save() {

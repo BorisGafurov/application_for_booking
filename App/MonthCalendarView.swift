@@ -23,21 +23,40 @@ struct MonthCalendarView: View {
     }
 
     private var monthKey: String { String(SalonDate.key(month).prefix(7)) }
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            SrezSheetHeader(title: "Календарь на месяц", icon: "calendar",
+                            subtitle: "Выберите день для перехода к расписанию", dismiss: { dismiss() })
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     HStack {
                         monthButton(-1, icon: "chevron.left", label: "Предыдущий месяц")
-                        Spacer()
-                        Text(month.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).month(.wide).year()))
-                            .font(.headline)
-                        Spacer()
+                        Spacer(minLength: 0)
+                        VStack(spacing: 3) {
+                            Text(month.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).month(.wide).year()).uppercased())
+                                .font(.system(size: 14, weight: .heavy))
+                            if !SalonDate.calendar.isDate(month, equalTo: Date(), toGranularity: .month) {
+                                Button("Сегодня", systemImage: "calendar.badge.clock") {
+                                    month = SalonDate.calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
+                                }
+                                .font(.caption2.bold())
+                                .foregroundStyle(SrezStyle.accent)
+                            }
+                        }
+                        Spacer(minLength: 0)
                         monthButton(1, icon: "chevron.right", label: "Следующий месяц")
                     }
+                    .padding(8)
+                    .srezPanel(fill: SrezStyle.raised)
                     daysGrid
+                    HStack(spacing: 12) {
+                        legend("Рабочий день", color: SrezStyle.positive)
+                        legend("Выходной", color: SrezStyle.danger)
+                        legend("Записи", color: SrezStyle.accent)
+                    }
+                    .frame(maxWidth: .infinity)
                     if let digest {
                         LabeledContent("Ожидают ответа", value: digest.pending.formatted())
                             .font(.footnote)
@@ -55,20 +74,20 @@ struct MonthCalendarView: View {
                         retryButton(countError) { countRetry += 1 }
                     }
                 }
-                .padding()
+                .padding(16)
             }
-            .navigationTitle("Календарь")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Сегодня") { select(Date()) }
-                }
-            }
-            .task(id: "\(monthKey)/\(scheduleRetry)") { await loadSchedule(monthKey) }
-            .task(id: countRetry) { await loadCounts() }
+        }
+        .presentationBackground(SrezStyle.card)
+        .background(SrezStyle.card)
+        .task(id: "\(monthKey)/\(scheduleRetry)") { await loadSchedule(monthKey) }
+        .task(id: countRetry) { await loadCounts() }
+    }
+
+    private func legend(_ title: String, color: Color) -> some View {
+        Label {
+            Text(title).font(.caption2.weight(.semibold))
+        } icon: {
+            Circle().fill(color).frame(width: 6, height: 6)
         }
     }
 
@@ -77,7 +96,7 @@ struct MonthCalendarView: View {
         let weekday = calendar.component(.weekday, from: month)
         let leading = (weekday - calendar.firstWeekday + 7) % 7
         let days = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
-        return LazyVGrid(columns: columns, spacing: 8) {
+        return LazyVGrid(columns: columns, spacing: 5) {
             ForEach(["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], id: \.self) { name in
                 Text(name).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
             }
@@ -95,23 +114,30 @@ struct MonthCalendarView: View {
         let working = isWorking(date, key: key)
         let count = digest?.countsByDate[key, default: 0]
         let highlighted = SalonDate.calendar.isDate(date, inSameDayAs: selected)
+        let today = SalonDate.calendar.isDateInToday(date)
+        let dayColor = working.map { $0 ? SrezStyle.positive : SrezStyle.danger } ?? SrezStyle.border
         return Button {
             select(date)
         } label: {
             VStack(spacing: 2) {
-                Text(dayNumber, format: .number).font(.body.monospacedDigit())
+                Text(dayNumber, format: .number).font(.system(size: 14, weight: .bold).monospacedDigit())
                 if let count, count != 0 {
-                    Text(count, format: .number).font(.caption2.monospacedDigit())
+                    Text(count, format: .number).font(.caption2.monospacedDigit().bold())
+                        .padding(.horizontal, 4)
+                        .background(SrezStyle.accent.opacity(0.16), in: Capsule())
                 } else {
                     Image(systemName: "circle.fill")
                         .font(.system(size: 4))
-                        .opacity(working == true ? 1 : 0)
+                        .foregroundStyle(today ? SrezStyle.accent : dayColor)
+                        .opacity(working != nil || today ? 1 : 0)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .foregroundStyle(highlighted ? Color.white : (working == false ? Color.secondary : Color.primary))
-            .background(highlighted ? Color.accentColor : (working == true ? Color.accentColor.opacity(0.12) : .clear),
-                        in: .rect(cornerRadius: 8))
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .foregroundStyle(highlighted ? SrezStyle.accent : SrezStyle.ink)
+            .srezPanel(radius: 11,
+                       fill: highlighted ? SrezStyle.accent.opacity(0.15) : dayColor.opacity(0.09),
+                       border: highlighted ? SrezStyle.accent : dayColor.opacity(0.4),
+                       lineWidth: highlighted ? 2 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(date.formatted(Date.FormatStyle(timeZone: SalonDate.timeZone).day().month()))
@@ -136,8 +162,9 @@ struct MonthCalendarView: View {
         Button {
             if let next = SalonDate.calendar.date(byAdding: .month, value: offset, to: month) { month = next }
         } label: {
-            Image(systemName: icon).frame(minWidth: 44, minHeight: 44)
+            Image(systemName: icon).frame(minWidth: 24, minHeight: 36)
         }
+        .buttonStyle(SrezButtonStyle())
         .accessibilityLabel(label)
     }
 

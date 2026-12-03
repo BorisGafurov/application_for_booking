@@ -63,77 +63,74 @@ struct AppointmentEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Клиент") {
-                    TextField("Имя", text: $name)
-                        .textContentType(.name)
-                    TextField("Телефон", text: $phone)
-                        .keyboardType(.phonePad)
-                        .textContentType(.telephoneNumber)
-                    Button("Выбрать клиента", systemImage: "person.crop.circle") { showsClientPicker = true }
-                }
-                Section("Время визита") {
-                    DatePicker("Дата", selection: $date, displayedComponents: .date)
-                    DatePicker("Начало", selection: $time, displayedComponents: .hourAndMinute)
-                    Stepper("Длительность: \(duration) мин", value: $duration, in: 15...480, step: 15)
-                }
-                Section("Услуга и оплата") {
-                    Picker("Услуга", selection: $serviceID) {
-                        if let original, !SalonService.catalog.contains(where: { $0.name == original.serviceNames }) {
-                            Text(original.serviceNames).tag("")
-                        }
-                        ForEach(SalonService.catalog) { Text($0.name).tag($0.id) }
-                    }
-                    .onChange(of: serviceID) {
-                        if let service {
-                            duration = service.minutes
-                            pricing = service.name == original?.serviceNames ? .original : .standard
-                            priceInput = ""
-                        }
-                    }
-                    Picker("Стоимость", selection: $pricing) {
-                        ForEach(AppointmentPricing.allCases.filter { option in
-                            option != .original || (original != nil && (service == nil || service?.name == original?.serviceNames))
-                        }) {
-                            Text($0.title).tag($0)
-                        }
-                    }
-                    if usesPriceInput {
-                        TextField(pricing == .percent ? "Процент" : "Сумма в рублях", text: $priceInput)
-                            .keyboardType(.decimalPad)
-                    }
-                    LabeledContent("Итого", value: (changedPrice?.total ?? original?.totalPrice ?? basePrice)
-                        .formatted(.currency(code: "RUB")))
-                }
-                Section("Заметка") {
-                    TextField("Заметка", text: $notes, axis: .vertical)
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red) }
-                }
+        SrezEditor(title: original == nil ? "Новая запись" : "Редактирование записи",
+                   icon: original == nil ? "sparkles" : "pencil", confirmation: original == nil ? "Создать" : "Сохранить",
+                   saving: saving, canSave: canSave, error: error, dismiss: { dismiss() }, save: save) {
+            SrezEditorFields(title: "Клиент") {
+                TextField("Имя", text: $name)
+                    .textContentType(.name)
+                    .srezField()
+                TextField("Телефон", text: $phone)
+                    .keyboardType(.phonePad)
+                    .textContentType(.telephoneNumber)
+                    .srezField()
+                Button("Выбрать клиента", systemImage: "person.crop.circle") { showsClientPicker = true }
+                    .buttonStyle(SrezButtonStyle())
             }
-            .environment(\.calendar, SalonDate.calendar)
-            .environment(\.timeZone, SalonDate.timeZone)
-            .disabled(saving)
-            .navigationTitle(original == nil ? "Новая запись" : "Редактирование")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
+            SrezEditorFields(title: "Время визита") {
+                DatePicker("Дата", selection: $date, displayedComponents: .date).srezField()
+                DatePicker("Начало", selection: $time, displayedComponents: .hourAndMinute).srezField()
+                Stepper("Длительность: \(duration) мин", value: $duration, in: 15...480, step: 15).srezField()
+            }
+            SrezEditorFields(title: "Услуга и оплата") {
+                Picker("Услуга", selection: $serviceID) {
+                    if let original, !SalonService.catalog.contains(where: { $0.name == original.serviceNames }) {
+                        Text(original.serviceNames).tag("")
+                    }
+                    ForEach(SalonService.catalog) { Text($0.name).tag($0.id) }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(!canSave)
+                .pickerStyle(.menu)
+                .srezField()
+                .onChange(of: serviceID) {
+                    if let service {
+                        duration = service.minutes
+                        pricing = service.name == original?.serviceNames ? .original : .standard
+                        priceInput = ""
+                    }
                 }
+                Picker("Стоимость", selection: $pricing) {
+                    ForEach(AppointmentPricing.allCases.filter { option in
+                        option != .original || (original != nil && (service == nil || service?.name == original?.serviceNames))
+                    }) {
+                        Text($0.title).tag($0)
+                    }
+                }
+                .pickerStyle(.menu)
+                .srezField()
+                if usesPriceInput {
+                    TextField(pricing == .percent ? "Процент" : "Сумма в рублях", text: $priceInput)
+                        .keyboardType(.decimalPad)
+                        .srezField()
+                }
+                LabeledContent("Итого", value: (changedPrice?.total ?? original?.totalPrice ?? basePrice)
+                    .formatted(.currency(code: "RUB")))
+                    .srezField()
+            }
+            SrezEditorFields(title: "Заметка") {
+                TextField("Заметка", text: $notes, axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(.vertical, 8)
+                    .srezField()
             }
         }
+        .environment(\.calendar, SalonDate.calendar)
+        .environment(\.timeZone, SalonDate.timeZone)
         .sheet(isPresented: $showsClientPicker) {
             ClientsView(session: session, search: phone.isEmpty ? name : phone, onSelect: { client in
                 name = client.name
                 phone = client.phone
             })
         }
-        .interactiveDismissDisabled(saving)
     }
 
     private func save() {

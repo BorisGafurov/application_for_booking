@@ -22,32 +22,19 @@ struct WorkScheduleEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Toggle("Рабочий день", isOn: $working)
-                if working {
-                    DatePicker("Начало", selection: $start, displayedComponents: .hourAndMinute)
-                    DatePicker("Конец", selection: $end, displayedComponents: .hourAndMinute)
-                }
-                if let error {
-                    Text(error).foregroundStyle(.red)
-                }
-            }
-            .environment(\.calendar, SalonDate.calendar)
-            .environment(\.timeZone, SalonDate.timeZone)
-            .disabled(saving)
-            .navigationTitle("График работы")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(saving)
+        SrezEditor(title: "График работы", icon: "clock",
+                   subtitle: day.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: SalonDate.timeZone)),
+                   saving: saving, canSave: true, error: error, dismiss: { dismiss() }, save: save) {
+            Toggle("Рабочий день", isOn: $working).srezField()
+            if working {
+                SrezEditorFields(title: "Рабочие часы") {
+                    DatePicker("Начало", selection: $start, displayedComponents: .hourAndMinute).srezField()
+                    DatePicker("Конец", selection: $end, displayedComponents: .hourAndMinute).srezField()
                 }
             }
         }
-        .interactiveDismissDisabled(saving)
+        .environment(\.calendar, SalonDate.calendar)
+        .environment(\.timeZone, SalonDate.timeZone)
     }
 
     private func save() {

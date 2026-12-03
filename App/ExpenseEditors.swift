@@ -37,34 +37,25 @@ struct ExpenseEditor: View {
     private var trimmedCategory: String { category.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Расход") {
-                    TextField("Категория", text: $category)
+        SrezEditor(title: expense == nil ? "Внести расход" : "Изменить расход", icon: "rublesign.circle",
+                   saving: saving, canSave: validAmount != nil && !trimmedCategory.isEmpty,
+                   error: error, dismiss: { dismiss() }, save: save) {
+            SrezEditorFields(title: "Расход") {
+                TextField("Категория", text: $category).srezField()
+                if !categories.isEmpty {
                     Menu("Выбрать категорию") {
                         ForEach(categories, id: \.self) { name in Button(name) { category = name } }
                     }
-                    TextField("Сумма в рублях", text: $amount).keyboardType(.decimalPad)
-                    DatePicker("Дата", selection: $date, displayedComponents: .date)
-                    TextField("Описание", text: $description, axis: .vertical)
+                    .srezField()
                 }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
-            }
-            .environment(\.calendar, SalonDate.calendar)
-            .environment(\.timeZone, SalonDate.timeZone)
-            .disabled(saving)
-            .navigationTitle(expense == nil ? "Добавить расход" : "Изменить расход")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(saving || validAmount == nil || trimmedCategory.isEmpty)
-                }
+                TextField("Сумма в рублях", text: $amount).keyboardType(.decimalPad).srezField()
+                DatePicker("Дата", selection: $date, displayedComponents: .date).srezField()
+                TextField("Описание", text: $description, axis: .vertical)
+                    .lineLimit(2...5).padding(.vertical, 8).srezField()
             }
         }
-        .interactiveDismissDisabled(saving)
+        .environment(\.calendar, SalonDate.calendar)
+        .environment(\.timeZone, SalonDate.timeZone)
     }
 
     private func save() {
@@ -110,34 +101,23 @@ struct SmsAeroEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Подключение") {
-                    TextField("Email", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("API-ключ", text: $key)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Подпись", text: $sign)
-                    Link("Настройки API в SMS Aero", destination: URL(string: "https://smsaero.ru/cabinet/settings/api/")!)
-                }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
-            }
-            .disabled(saving)
-            .navigationTitle("Настройки SMS Aero")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(!canSave)
-                }
+        SrezEditor(title: "Настройки SMS Aero", icon: "bubble.left.and.text.bubble.right",
+                   saving: saving, canSave: canSave, error: error, dismiss: { dismiss() }, save: save) {
+            SrezEditorFields(title: "Подключение") {
+                TextField("Email", text: $email)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .srezField()
+                SecureField("API-ключ", text: $key)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .srezField()
+                TextField("Подпись", text: $sign).srezField()
+                Link("Настройки API в SMS Aero", destination: URL(string: "https://smsaero.ru/cabinet/settings/api/")!)
+                    .buttonStyle(SrezButtonStyle())
             }
         }
-        .interactiveDismissDisabled(saving)
     }
 
     private func save() {

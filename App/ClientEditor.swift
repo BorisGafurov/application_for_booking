@@ -82,43 +82,37 @@ struct ClientEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Контакты") {
-                    TextField("Имя", text: $draft.firstName).textContentType(.givenName)
-                    TextField("Фамилия", text: $draft.lastName).textContentType(.familyName)
-                    TextField("Телефон", text: $draft.phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-                }
-                Section("Мессенджеры и соцсети") {
-                    socialField("ВКонтакте", text: $draft.vk)
-                    socialField("Telegram", text: $draft.telegram)
-                    socialField("MAX ID", text: $draft.max).keyboardType(.numberPad)
-                    socialField("Instagram", text: $draft.instagram)
-                }
-                Section("Комментарий") {
-                    TextField("Комментарий", text: $draft.comment, axis: .vertical)
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red) }
-                }
+        SrezEditor(title: client == nil ? "Новый клиент" : "Редактировать клиента",
+                   icon: "person",
+                   subtitle: client.map { "ID #\($0.id) · Платформа: \($0.platform.uppercased())" }
+                       ?? "Добавление клиента в базу CRM",
+                   saving: saving, canSave: canSave, error: error, dismiss: { dismiss() }, save: save) {
+            SrezEditorFields(title: "Имя и фамилия") {
+                TextField("Имя", text: $draft.firstName).textContentType(.givenName).srezField()
+                TextField("Фамилия", text: $draft.lastName).textContentType(.familyName).srezField()
             }
-            .disabled(saving)
-            .navigationTitle(client == nil ? "Новый клиент" : "Изменить клиента")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить", action: save).disabled(!canSave)
-                }
+            SrezEditorFields(title: "Номер телефона") {
+                TextField("Телефон", text: $draft.phone).keyboardType(.phonePad)
+                    .textContentType(.telephoneNumber).srezField()
+            }
+            Divider()
+            SrezEditorFields(title: "Мессенджеры и соцсети") {
+                socialField("ВКонтакте", text: $draft.vk)
+                socialField("Telegram", text: $draft.telegram)
+                socialField("MAX ID", text: $draft.max).keyboardType(.numberPad)
+                socialField("Instagram", text: $draft.instagram)
+            }
+            SrezEditorFields(title: "Комментарий") {
+                TextField("Комментарий", text: $draft.comment, axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(.vertical, 8)
+                    .srezField()
             }
         }
-        .interactiveDismissDisabled(saving)
     }
 
     private func socialField(_ name: String, text: Binding<String>) -> some View {
-        TextField(name, text: text).autocorrectionDisabled().textInputAutocapitalization(.never)
+        TextField(name, text: text).autocorrectionDisabled().textInputAutocapitalization(.never).srezField()
     }
 
     private func save() {

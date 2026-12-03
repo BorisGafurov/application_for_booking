@@ -189,40 +189,44 @@ private struct ReviewDetailView: View {
     let review: MasterReview
 
     var body: some View {
-        List {
-            Section("Отзыв") {
-                LabeledContent("Автор", value: review.authorName)
-                LabeledContent("Оценка", value: "\(review.rating) из 5")
-                LabeledContent("Дата", value: reviewDateLabel(review.createdAt))
-                LabeledContent("Источник", value: review.source == "site" ? "Сайт" : Appointment.platformName(review.source))
-                LabeledContent("Статус", value: review.status == "published" ? "Опубликован" : review.status)
-                if let comment = review.comment, !comment.isEmpty { Text(comment) }
-            }
-            if let appointment = review.appointmentTime {
-                Section("Визит") {
-                    LabeledContent("Дата", value: reviewDateLabel(appointment))
-                    LabeledContent("Услуги", value: review.services)
-                    LabeledContent("Стоимость", value: review.totalPrice.formatted(.currency(code: "RUB")))
-                    LabeledContent("Канал записи", value: Appointment.platformName(review.platform))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SrezReportCard("Отзыв", icon: "star") {
+                    LabeledContent("Автор", value: review.authorName)
+                    LabeledContent("Оценка", value: "\(review.rating) из 5")
+                    LabeledContent("Дата", value: reviewDateLabel(review.createdAt))
+                    LabeledContent("Источник", value: review.source == "site" ? "Сайт" : Appointment.platformName(review.source))
+                    LabeledContent("Статус", value: review.status == "published" ? "Опубликован" : review.status)
+                    if let comment = review.comment, !comment.isEmpty { Text(comment) }
+                }
+                if let appointment = review.appointmentTime {
+                    SrezReportCard("Визит", icon: "calendar") {
+                        LabeledContent("Дата", value: reviewDateLabel(appointment))
+                        LabeledContent("Услуги", value: review.services)
+                        LabeledContent("Стоимость", value: review.totalPrice.formatted(.currency(code: "RUB")))
+                        LabeledContent("Канал записи", value: Appointment.platformName(review.platform))
+                    }
+                }
+                SrezReportCard("Клиент", icon: "person") {
+                    let client = review.client
+                    let name = [client.firstName, client.lastName].filter { !$0.isEmpty }.joined(separator: " ")
+                    if !name.isEmpty { LabeledContent("Имя", value: name) }
+                    if let url = ContactURL.phone(client.phone) { Link(client.phone, destination: url) }
+                    if !client.email.isEmpty, let url = URL(string: "mailto:\(client.email)") { Link(client.email, destination: url) }
+                    contact("Telegram", value: client.username.isEmpty ? client.telegramId?.queryValue ?? "" : client.username,
+                            url: ContactURL.profile(client.username, host: "t.me"))
+                    let vk = client.socialVk.isEmpty ? client.vkId.map { "https://vk.com/id\($0.queryValue)" } ?? "" : client.socialVk
+                    contact("ВКонтакте", value: vk, url: ContactURL.web(vk) ?? ContactURL.profile(vk, host: "vk.com"))
+                    contact("MAX ID", value: client.maxUserId?.queryValue ?? "", url: nil)
+                    contact("Instagram", value: client.socialInstagram, url: ContactURL.web(client.socialInstagram)
+                            ?? ContactURL.profile(client.socialInstagram, host: "instagram.com"))
+                    contact("Facebook", value: client.socialFacebook, url: ContactURL.web(client.socialFacebook)
+                            ?? ContactURL.profile(client.socialFacebook, host: "facebook.com"))
                 }
             }
-            Section("Клиент") {
-                let client = review.client
-                let name = [client.firstName, client.lastName].filter { !$0.isEmpty }.joined(separator: " ")
-                if !name.isEmpty { LabeledContent("Имя", value: name) }
-                if let url = ContactURL.phone(client.phone) { Link(client.phone, destination: url) }
-                if !client.email.isEmpty, let url = URL(string: "mailto:\(client.email)") { Link(client.email, destination: url) }
-                contact("Telegram", value: client.username.isEmpty ? client.telegramId?.queryValue ?? "" : client.username,
-                        url: ContactURL.profile(client.username, host: "t.me"))
-                let vk = client.socialVk.isEmpty ? client.vkId.map { "https://vk.com/id\($0.queryValue)" } ?? "" : client.socialVk
-                contact("ВКонтакте", value: vk, url: ContactURL.web(vk) ?? ContactURL.profile(vk, host: "vk.com"))
-                contact("MAX ID", value: client.maxUserId?.queryValue ?? "", url: nil)
-                contact("Instagram", value: client.socialInstagram, url: ContactURL.web(client.socialInstagram)
-                        ?? ContactURL.profile(client.socialInstagram, host: "instagram.com"))
-                contact("Facebook", value: client.socialFacebook, url: ContactURL.web(client.socialFacebook)
-                        ?? ContactURL.profile(client.socialFacebook, host: "facebook.com"))
-            }
+            .padding(12)
         }
+        .background(SrezStyle.canvas)
         .navigationTitle("Карточка отзыва")
         .navigationBarTitleDisplayMode(.inline)
     }

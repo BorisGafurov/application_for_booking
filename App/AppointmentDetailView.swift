@@ -20,78 +20,82 @@ struct AppointmentDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section("Запись") {
-                LabeledContent("Клиент", value: appointment.clientName)
-                if !appointment.phone.isEmpty {
-                    LabeledContent("Телефон", value: appointment.phone)
-                }
-                LabeledContent("Время", value: appointment.time)
-                LabeledContent("Длительность", value: "\(appointment.durationMin) мин")
-                LabeledContent("Услуги", value: appointment.serviceNames)
-                LabeledContent("Статус", value: appointment.statusName)
-                LabeledContent("Источник", value: Appointment.platformName(appointment.platform))
-                Menu("Изменить статус") {
-                    ForEach(AppointmentStatus.allCases) { status in
-                        if status.rawValue != appointment.status,
-                           appointment.status != "cancelled" || status != .completed {
-                            Button(status.title) {
-                                if status == .cancelled {
-                                    confirmsCancel = true
-                                } else {
-                                    updateStatus(status)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                SrezReportCard("Запись", icon: "calendar") {
+                    LabeledContent("Клиент", value: appointment.clientName)
+                    if !appointment.phone.isEmpty {
+                        LabeledContent("Телефон", value: appointment.phone)
+                    }
+                    LabeledContent("Время", value: appointment.time)
+                    LabeledContent("Длительность", value: "\(appointment.durationMin) мин")
+                    LabeledContent("Услуги", value: appointment.serviceNames)
+                    LabeledContent("Статус", value: appointment.statusName)
+                    LabeledContent("Источник", value: Appointment.platformName(appointment.platform))
+                    Menu("Изменить статус") {
+                        ForEach(AppointmentStatus.allCases) { status in
+                            if status.rawValue != appointment.status,
+                               appointment.status != "cancelled" || status != .completed {
+                                Button(status.title) {
+                                    if status == .cancelled {
+                                        confirmsCancel = true
+                                    } else {
+                                        updateStatus(status)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Section("Оплата") {
-                LabeledContent("Стоимость", value: appointment.totalPrice.formatted(.currency(code: "RUB")))
-                if let discount = appointment.discountAmount, discount > 0 {
-                    if let original = appointment.originalPrice {
-                        LabeledContent("До скидки", value: original.formatted(.currency(code: "RUB")))
+                SrezReportCard("Оплата", icon: "rublesign.circle") {
+                    LabeledContent("Стоимость", value: appointment.totalPrice.formatted(.currency(code: "RUB")))
+                    if let discount = appointment.discountAmount, discount > 0 {
+                        if let original = appointment.originalPrice {
+                            LabeledContent("До скидки", value: original.formatted(.currency(code: "RUB")))
+                        }
+                        LabeledContent("Скидка", value: discount.formatted(.currency(code: "RUB")))
                     }
-                    LabeledContent("Скидка", value: discount.formatted(.currency(code: "RUB")))
-                }
-                LabeledContent("Оплата", value: appointment.paymentConfirmed == true ? "Подтверждена" : "Не подтверждена")
-                if let paidAt = appointment.paidAt.flatMap(SalonDate.timestamp) {
-                    LabeledContent("Время оплаты", value: paidAt.formatted(
-                        Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: SalonDate.timeZone)
-                    ))
-                }
-                if appointment.status == "completed", appointment.paymentConfirmed != true {
-                    Button("Подтвердить оплату", action: confirmPayment)
-                }
-                if let paymentResult, let link = paymentResult.reviewUrl {
-                    if paymentResult.needsManualReviewLink {
-                        Text("Отправьте клиенту ссылку на отзыв вручную.").foregroundStyle(.secondary)
+                    LabeledContent("Оплата", value: appointment.paymentConfirmed == true ? "Подтверждена" : "Не подтверждена")
+                    if let paidAt = appointment.paidAt.flatMap(SalonDate.timestamp) {
+                        LabeledContent("Время оплаты", value: paidAt.formatted(
+                            Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: SalonDate.timeZone)
+                        ))
                     }
-                    ShareLink(item: link) { Label("Поделиться ссылкой на отзыв", systemImage: "square.and.arrow.up") }
+                    if appointment.status == "completed", appointment.paymentConfirmed != true {
+                        Button("Подтвердить оплату", action: confirmPayment)
+                    }
+                    if let paymentResult, let link = paymentResult.reviewUrl {
+                        if paymentResult.needsManualReviewLink {
+                            Text("Отправьте клиенту ссылку на отзыв вручную.").foregroundStyle(.secondary)
+                        }
+                        ShareLink(item: link) { Label("Поделиться ссылкой на отзыв", systemImage: "square.and.arrow.up") }
+                    }
                 }
-            }
 
-            Section("Подтверждение визита") {
-                LabeledContent("Клиент", value: appointment.clientConfirmed == true ? "Подтвердил" : "Не подтвердил")
-                LabeledContent("Напоминание", value: appointment.reminderDescription)
-            }
-
-            if let notes = appointment.notes, !notes.isEmpty {
-                Section("Заметка") {
-                    Text(notes)
+                SrezReportCard("Подтверждение визита", icon: "checkmark.circle") {
+                    LabeledContent("Клиент", value: appointment.clientConfirmed == true ? "Подтвердил" : "Не подтвердил")
+                    LabeledContent("Напоминание", value: appointment.reminderDescription)
                 }
+
+                if let notes = appointment.notes, !notes.isEmpty {
+                    SrezReportCard("Заметка", icon: "bubble.left") {
+                        Text(notes)
+                    }
+                }
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(SrezStyle.danger)
+                        .padding(10).srezPanel(border: SrezStyle.danger)
+                }
+                if saving {
+                    ProgressView("Сохраняем…")
+                }
+                Button("Удалить запись", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                    .buttonStyle(SrezButtonStyle())
             }
-            if let error {
-                Section { Text(error).foregroundStyle(.red) }
-            }
-            if saving {
-                Section { ProgressView("Сохраняем…") }
-            }
-            Section {
-                Button("Удалить запись", role: .destructive) { confirmsDelete = true }
-            }
+            .padding(12)
         }
+        .background(SrezStyle.canvas)
         .disabled(saving)
         .navigationTitle("Карточка записи")
         .navigationBarTitleDisplayMode(.inline)
