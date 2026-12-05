@@ -276,11 +276,6 @@ struct CRMAPI: Sendable {
         guard result.ok else { throw CRMError.invalidResponse }
     }
 
-    func saveSmsAero(_ settings: SmsAeroSettings, token: String) async throws {
-        let result: OK = try await write(path: "api/crm/expenses", method: "POST", body: settings, token: token)
-        guard result.ok else { throw CRMError.invalidResponse }
-    }
-
     private func fetchDayResource<Value: Decodable>(
         _ path: String, date: String, token: String
     ) async throws -> Value {

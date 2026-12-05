@@ -8,7 +8,6 @@ struct ExpenseReportView: View {
     @State private var report: ExpenseReport?
     @State private var loading = true
     @State private var latestRequest: UUID?
-    @State private var showingSmsSettings = false
     @State private var editor: Editor?
     @State private var deleting: ExpenseRecord?
     @State private var removing = false
@@ -42,7 +41,7 @@ struct ExpenseReportView: View {
                         .padding(12).srezPanel(border: SrezStyle.danger)
                 }
                 if let report = activeReport {
-                    smsSection(report.smsAero)
+                    if let sms = report.iphoneSms { smsSection(sms) }
                     summarySection(report.summary)
                     categorySection(report)
                     recordsSection(report.expenses)
@@ -67,9 +66,6 @@ struct ExpenseReportView: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $showingSmsSettings) {
-            SmsAeroEditor(session: session, sign: activeReport?.smsAero.sign ?? "SMS Aero", onSave: reload)
         }
         .confirmationDialog("Удалить расход?", isPresented: Binding(
             get: { deleting != nil },
@@ -114,36 +110,25 @@ struct ExpenseReportView: View {
         SrezReportCard("За месяц", icon: "rublesign.circle") {
             LabeledContent("Выручка", value: ReportFormat.money(summary.revenue))
             LabeledContent("Подтверждённых и завершённых визитов", value: summary.appointmentCount.formatted())
-            LabeledContent("Расходы вручную", value: ReportFormat.money(summary.manualExpenses))
-            LabeledContent("Расходы на СМС", value: ReportFormat.money(summary.smsExpenses))
             LabeledContent("Общие расходы", value: ReportFormat.money(summary.totalExpenses))
             LabeledContent("Чистая прибыль", value: ReportFormat.money(summary.netProfit))
             LabeledContent("Маржинальность", value: summary.profitMargin.map { ReportFormat.percent(Double($0)) } ?? "—")
         }
     }
 
-    private func smsSection(_ sms: SmsAeroBalance) -> some View {
-        SrezReportCard("SMS Aero", icon: "bubble.left.and.text.bubble.right") {
-            LabeledContent("Статус", value: sms.statusTitle)
-            LabeledContent("Баланс", value: ReportFormat.money(sms.balance))
-            LabeledContent("СМС за месяц", value: sms.monthlyMessageCount?.formatted() ?? "—")
-            LabeledContent("Стоимость за месяц", value: ReportFormat.money(sms.monthlyCost))
-            if let sign = sms.sign, !sign.isEmpty {
-                LabeledContent("Подпись", value: sign)
+    private func smsSection(_ sms: IphoneSmsStatus) -> some View {
+        SrezReportCard("СМС через iPhone", icon: "bubble.left.and.text.bubble.right") {
+            LabeledContent("Режим", value: sms.active ? "Клиентские СМС" : "Пробный")
+            if !sms.configured {
+                Text("На сервере не задан токен шлюза.").foregroundStyle(.secondary)
+            } else if sms.active {
+                LabeledContent("В очереди", value: sms.pending?.formatted() ?? "—")
+                LabeledContent("Без подтверждения более 10 минут", value: sms.needsReview?.formatted() ?? "—")
             }
-            if let email = sms.emailMasked, !email.isEmpty {
-                LabeledContent("Аккаунт", value: email)
+            if let status = sms.testStatusTitle {
+                LabeledContent("Последнее тестовое СМС", value: status)
             }
-            if let error = sms.error, !error.isEmpty {
-                Text(error).foregroundStyle(.secondary)
-            }
-            Button("Обновить баланс", systemImage: "arrow.clockwise", action: reload).disabled(loading)
-            Button(sms.configured ? "Изменить подключение" : "Настроить подключение", systemImage: "gearshape") {
-                showingSmsSettings = true
-            }
-            Link("Пополнить баланс SMS Aero", destination: URL(string: "https://smsaero.ru/cabinet/pay/")!)
         }
-        .buttonStyle(SrezButtonStyle())
     }
 
     private func categorySection(_ report: ExpenseReport) -> some View {
