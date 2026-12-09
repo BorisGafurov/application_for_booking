@@ -85,8 +85,14 @@ private struct CabinetGarland: View {
                 let center = strand.isMultiple(of: 2)
                     ? SrezStyle.adaptive(0x528574, 0x9AD3AF)
                     : SrezStyle.adaptive(0xE94E59, 0xFF6770)
-                for (offset, top, color) in [(0.23, 4.0, ivory), (0.50, 6.0, center), (0.77, 4.0, ivory)] {
-                    let bulb = Path(ellipseIn: CGRect(x: x + width * offset - 2, y: top, width: 4, height: 6))
+                let bulbs: [(CGFloat, CGFloat, Color)] = [
+                    (0.23, 4, ivory),
+                    (0.50, 6, center),
+                    (0.77, 4, ivory),
+                ]
+                for (offset, top, color) in bulbs {
+                    let bulbX = x + (width * offset) - 2
+                    let bulb = Path(ellipseIn: CGRect(x: bulbX, y: top, width: 4, height: 6))
                     context.fill(bulb, with: .color(color))
                 }
             }
