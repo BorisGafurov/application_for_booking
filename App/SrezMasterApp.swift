@@ -8,6 +8,9 @@ struct SrezMasterApp: App {
     @UIApplicationDelegateAdaptor(MasterPush.self) private var push
     @State private var session = MasterSession()
     @State private var startupFinished = false
+    @State private var backgroundedAt: Date?
+    /// A quick app switch keeps the session; a longer absence requires Face ID.
+    private let backgroundGrace: TimeInterval = 30
 
     private struct PushState: Equatable {
         let session: MasterSession.State
@@ -49,10 +52,30 @@ struct SrezMasterApp: App {
                         .zIndex(1)
                 }
             }
+            .overlay {
+                PrivacyShield(isVisible: session.state == .signedIn && scenePhase != .active)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .foregroundStyle(SrezStyle.ink)
             .scrollIndicators(.hidden)
             .tint(SrezStyle.accent)
             .preferredColorScheme(colorScheme)
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background:
+                    backgroundedAt = Date()
+                case .active:
+                    if session.state == .signedIn,
+                       let backgroundedAt,
+                       Date().timeIntervalSince(backgroundedAt) > backgroundGrace {
+                        session.lock()
+                    }
+                    backgroundedAt = nil
+                default:
+                    break
+                }
+            }
             .task(id: showStartup) {
                 if !showStartup && session.state == .opening { await session.unlock() }
             }

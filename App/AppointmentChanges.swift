@@ -43,7 +43,7 @@ enum AppointmentPricing: String, CaseIterable, Identifiable {
             return .init(total: base - discount, original: base, discount: discount, type: "percent", value: percentage)
         case .rubles:
             let discount = min(base, max(0, input))
-            return .init(total: base - discount, original: base, discount: discount, type: "rub", value: max(0, input))
+            return .init(total: base - discount, original: base, discount: discount, type: "rub", value: discount)
         case .custom:
             let total = max(0, input)
             let discount = max(0, base - total)

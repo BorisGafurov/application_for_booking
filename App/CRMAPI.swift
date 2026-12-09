@@ -247,9 +247,9 @@ struct CRMAPI: Sendable {
         guard result.ok else { throw CRMError.invalidResponse }
     }
 
-    func removePushDevice(_ id: String) async throws {
+    func removePushDevice(_ id: String, token: String) async throws {
         let result: OK = try await write(path: "api/crm/master-push", method: "DELETE", body: PushDevice(installationId: id),
-                                         token: nil)
+                                         token: token)
         guard result.ok else { throw CRMError.invalidResponse }
     }
 
@@ -273,11 +273,6 @@ struct CRMAPI: Sendable {
         var request = request(path: "api/crm/expenses", query: [.init(name: "id", value: id.queryValue)], token: token)
         request.httpMethod = "DELETE"
         let result: OK = try await send(request)
-        guard result.ok else { throw CRMError.invalidResponse }
-    }
-
-    func saveSmsAero(_ settings: SmsAeroSettings, token: String) async throws {
-        let result: OK = try await write(path: "api/crm/expenses", method: "POST", body: settings, token: token)
         guard result.ok else { throw CRMError.invalidResponse }
     }
 

@@ -161,6 +161,12 @@ final class MasterSession {
         try await authenticated { api, token in try await api.day(key, token: token) }
     }
 
+    func removePushDevice(_ installationId: String) async throws {
+        try await authenticated { api, token in
+            try await api.removePushDevice(installationId, token: token)
+        }
+    }
+
     func authenticated<Value: Sendable>(
         _ operation: (CRMAPI, String) async throws -> Value
     ) async throws -> Value {

@@ -145,7 +145,7 @@ final class MasterPush: NSObject, UIApplicationDelegate, UNUserNotificationCente
         isWorking = true
         defer { isWorking = false }
         do {
-            try await session.api.removePushDevice(id)
+            try await session.removePushDevice(id)
             defaults.removeObject(forKey: removalKey)
         } catch {
             if !(error is CancellationError) {

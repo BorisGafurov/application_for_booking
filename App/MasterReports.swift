@@ -60,7 +60,7 @@ struct TrafficSourceWrite: Encodable {
 struct ExpenseReport: Decodable {
     let ok: Bool
     let month: String
-    let smsAero: SmsAeroBalance
+    let iphoneSms: IphoneSmsStatus?
     let expenses: [ExpenseRecord]
     let categoriesSummary: [String: Decimal]
     let predefinedCategories: [String]
@@ -70,7 +70,6 @@ struct ExpenseReport: Decodable {
         let revenue: Decimal
         let appointmentCount: Int
         let manualExpenses: Decimal
-        let smsExpenses: Decimal?
         let totalExpenses: Decimal?
         let netProfit: Decimal?
         let profitMargin: Int?
@@ -94,34 +93,22 @@ struct ExpenseWrite: Encodable {
     let expenseDate: String
 }
 
-struct SmsAeroBalance: Decodable {
+struct IphoneSmsStatus: Decodable {
+    let active: Bool
     let configured: Bool
-    let balance: Decimal?
-    let status: String
-    let sign: String?
-    let monthlyMessageCount: Int?
-    let monthlyCost: Decimal?
-    let source: String?
-    let emailMasked: String?
-    let error: String?
+    let pending: Int?
+    let needsReview: Int?
+    let lastTestStatus: String?
 
-    var statusTitle: String {
-        switch status {
-        case "ok": "Баланс в норме"
-        case "low": "Низкий баланс"
-        case "empty": "Пополните баланс"
-        case "error": "Ошибка проверки баланса"
-        case "unconfigured": "Подключение не настроено"
-        default: "Статус неизвестен"
+    var testStatusTitle: String? {
+        switch lastTestStatus {
+        case "pending": "Ожидает запуска команды"
+        case "claimed": "iPhone забрал тестовое СМС"
+        case "completed": "iPhone подтвердил отправку"
+        case "expired": "Срок ожидания истёк"
+        default: nil
         }
     }
-}
-
-struct SmsAeroSettings: Encodable {
-    let action = "save-sms-config"
-    let email: String
-    let apiKey: String
-    let sign: String
 }
 
 enum ReportFormat {
