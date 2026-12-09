@@ -43,6 +43,8 @@ struct WorkSchedule: Decodable, Equatable {
 
 struct MonthSchedule: Decodable {
     let overrides: [String: WorkSchedule]
+    /// ISO weekdays (1 = Monday ... 7 = Sunday) the salon works by default.
+    let defaultWorkingWeekdays: [Int]?
 }
 
 struct AppointmentCountEntry: Decodable {

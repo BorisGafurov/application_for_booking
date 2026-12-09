@@ -8,6 +8,7 @@ struct MonthCalendarView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var month: Date
     @State private var overrides: [String: WorkSchedule] = [:]
+    @State private var defaultWorkingWeekdays: [Int] = [2, 6]
     @State private var loadedMonth: String?
     @State private var digest: AppointmentDigest?
     @State private var scheduleError: String?
@@ -148,7 +149,9 @@ struct MonthCalendarView: View {
     private func isWorking(_ date: Date, key: String) -> Bool? {
         guard loadedMonth == monthKey else { return nil }
         let weekday = SalonDate.calendar.component(.weekday, from: date)
-        return overrides[key]?.isWorking ?? (weekday == 3 || weekday == 7)
+        // Calendar uses 1 = Sunday; the server sends ISO days (1 = Monday).
+        let isoWeekday = weekday == 1 ? 7 : weekday - 1
+        return overrides[key]?.isWorking ?? defaultWorkingWeekdays.contains(isoWeekday)
     }
 
     private func accessibilityValue(working: Bool?, count: Int?) -> String {
@@ -190,6 +193,9 @@ struct MonthCalendarView: View {
             try Task.checkCancellation()
             guard monthKey == key else { return }
             overrides = result.overrides
+            if let days = result.defaultWorkingWeekdays, !days.isEmpty {
+                defaultWorkingWeekdays = days
+            }
             loadedMonth = key
         } catch {
             guard !Task.isCancelled, monthKey == key else { return }

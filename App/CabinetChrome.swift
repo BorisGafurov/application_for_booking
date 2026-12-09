@@ -154,7 +154,7 @@ struct CabinetDashboard: View {
                 }
                 GridRow {
                     metric("Ожидают ответа", pending?.formatted() ?? "—")
-                    metric("Всего клиентов", clients?.formatted() ?? "—", color: SrezStyle.positive)
+                    metric("Клиентов (послед. 300)", clients?.formatted() ?? "—", color: SrezStyle.positive)
                 }
             }
         }
