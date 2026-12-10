@@ -77,6 +77,7 @@ struct MonthCalendarView: View {
                 }
                 .padding(16)
             }
+            .scrollIndicators(.hidden)
         }
         .presentationBackground(SrezStyle.card)
         .background(SrezStyle.card)

@@ -215,6 +215,7 @@ private struct SignInView: View {
                 .padding(.vertical, 32)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
               }
+              .scrollIndicators(.hidden)
               .scrollDismissesKeyboard(.interactively)
             }
         }

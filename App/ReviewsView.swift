@@ -65,6 +65,7 @@ struct ReviewsView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .task(id: rating) { await load(reset: true) }
         .refreshable { await load(reset: true) }
     }
@@ -226,6 +227,7 @@ private struct ReviewDetailView: View {
             }
             .padding(12)
         }
+        .scrollIndicators(.hidden)
         .background(SrezStyle.canvas)
         .navigationTitle("Карточка отзыва")
         .navigationBarTitleDisplayMode(.inline)

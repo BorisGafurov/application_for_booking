@@ -51,6 +51,7 @@ struct ExpenseReportView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .task(id: monthKey) { await load(monthKey) }
         .refreshable { await load(monthKey) }
         .sheet(item: $editor) { item in

@@ -57,6 +57,7 @@ struct ClientDetailView: View {
             }
             .padding(12)
         }
+        .scrollIndicators(.hidden)
         .background(SrezStyle.canvas)
         .navigationTitle(client.name)
         .navigationBarTitleDisplayMode(.inline)

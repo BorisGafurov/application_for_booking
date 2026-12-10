@@ -110,6 +110,7 @@ struct TrafficReportView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .task(id: days) { await load(days) }
         .refreshable { await load(days) }
         .sheet(isPresented: $showingSourceEditor) {
@@ -194,6 +195,7 @@ private struct TrafficSourceView: View {
                 Button("Удалить источник", role: .destructive) { confirmsDelete = true }
             }
         }
+        .scrollIndicators(.hidden)
         .navigationTitle(source.title)
         .navigationBarTitleDisplayMode(.inline)
         .disabled(deleting)
@@ -313,6 +315,7 @@ private struct TrackingQRView: View {
                 .padding()
                 .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
             .navigationTitle("QR-код")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

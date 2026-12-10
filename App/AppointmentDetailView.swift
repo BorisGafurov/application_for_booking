@@ -95,6 +95,7 @@ struct AppointmentDetailView: View {
             }
             .padding(12)
         }
+        .scrollIndicators(.hidden)
         .background(SrezStyle.canvas)
         .disabled(saving)
         .navigationTitle("Карточка записи")

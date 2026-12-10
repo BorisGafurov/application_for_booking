@@ -41,6 +41,7 @@ struct ScheduleView: View {
                             .padding(.horizontal, 12)
                             .padding(.bottom, 16)
                         }
+                        .scrollIndicators(.hidden)
                         .refreshable { await load(dateKey) }
                     }
                 } else {
@@ -146,6 +147,8 @@ struct ScheduleView: View {
                 }
                 .accessibilityLabel("Настроить часы работы на этот день")
             }
+            .lineLimit(1)
+            .padding(.leading, CabinetDayStrip.dateInset)
             .buttonStyle(SrezButtonStyle())
 
             ViewThatFits(in: .horizontal) {

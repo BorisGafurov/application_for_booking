@@ -113,6 +113,7 @@ struct ClientsView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
         }
+        .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(SrezStyle.canvas)
         .refreshable { await load() }

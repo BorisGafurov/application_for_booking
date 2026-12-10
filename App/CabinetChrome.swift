@@ -199,6 +199,14 @@ struct CabinetTabs: View {
     @Binding var selection: CabinetSection
     let clientCount: Int?
 
+    @State private var leftFade: CGFloat = 0
+    @State private var rightFade: CGFloat = 0
+
+    private struct FadeState: Equatable {
+        var left: Bool
+        var right: Bool
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -224,6 +232,17 @@ struct CabinetTabs: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: FadeState.self) { geometry in
+                let maxX = max(0, geometry.contentSize.width - geometry.containerSize.width)
+                return FadeState(left: geometry.contentOffset.x > 1,
+                                 right: geometry.contentOffset.x < maxX - 1)
+            } action: { _, state in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    leftFade = state.left ? 24 : 0
+                    rightFade = state.right ? 24 : 0
+                }
+            }
+            .srezEdgeFade(left: leftFade, right: rightFade)
             .onAppear { proxy.scrollTo(selection, anchor: .center) }
             .onChange(of: selection) {
                 withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(selection, anchor: .center) }
@@ -242,6 +261,11 @@ struct CabinetTabs: View {
 struct CabinetDayStrip: View {
     @Binding var selected: Date
     @State private var position = ScrollPosition()
+
+    /// Leading inset of the date cards: the arrow width plus the HStack gap.
+    /// `ScheduleView` uses it to line the action buttons up with the dates.
+    static let dateInset: CGFloat = 40
+    private static let arrowWidth: CGFloat = 36
 
     private let months = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
     private let weekdays = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
@@ -288,6 +312,7 @@ struct CabinetDayStrip: View {
             Image(systemName: shift < 0 ? "chevron.left" : "chevron.right")
         }
         .buttonStyle(SrezButtonStyle())
+        .frame(width: Self.arrowWidth)
         .accessibilityLabel(name)
     }
 

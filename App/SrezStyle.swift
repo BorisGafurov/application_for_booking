@@ -41,6 +41,20 @@ extension View {
             }
     }
 
+    /// Softly dissolves the sides of a horizontal strip, including its frame
+    /// and any content that scrolls into the edge.
+    func srezEdgeFade(left: CGFloat, right: CGFloat) -> some View {
+        mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: max(0, left))
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: max(0, right))
+            }
+        }
+    }
+
     fileprivate func srezPressFeedback(_ pressed: Bool) -> some View {
         modifier(SrezPressFeedback(pressed: pressed))
     }

@@ -60,6 +60,7 @@ struct BroadcastView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .task { await load() }
         .refreshable { await load() }
         .confirmationDialog("Отправить сообщение?", isPresented: $confirmingSend, titleVisibility: .visible) {

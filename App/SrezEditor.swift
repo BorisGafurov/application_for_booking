@@ -29,6 +29,7 @@ struct SrezEditor<Content: View>: View {
                 }
                 .padding(16)
             }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             Divider()
             HStack(spacing: 10) {
